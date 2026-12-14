@@ -1,0 +1,98 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Button, Chip, Input } from 'heroui-native';
+import { useEffect, useState } from 'react';
+import { Alert, Text, View } from 'react-native';
+
+import { MuscleMap } from '@/components/muscle-map';
+import { Screen, Section } from '@/components/ui';
+import { eq } from 'drizzle-orm';
+
+import { db } from '@/db';
+import { createCustomExercise, deleteCustomExercise, updateCustomExercise } from '@/db/actions';
+import { customExercises } from '@/db/schema';
+import { EQUIPMENT, MUSCLES } from '@/lib/catalog';
+import { capitalize } from '@/lib/format';
+import { haptic } from '@/lib/haptics';
+
+/** Create (no id) or edit (id) a custom exercise; tap the body to pick its muscle. */
+export default function EditExercise() {
+  const { id, name: suggested } = useLocalSearchParams<{ id?: string; name?: string }>();
+  const [name, setName] = useState(suggested ?? '');
+  const [muscle, setMuscle] = useState<string | null>(null);
+  const [equipment, setEquipment] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    db.select().from(customExercises).where(eq(customExercises.id, id)).then(([row]) => {
+      if (!row) return;
+      setName(row.name);
+      setMuscle(row.muscle);
+      setEquipment(row.equipment);
+    });
+  }, [id]);
+
+  const save = async () => {
+    const input = { name, muscle, equipment };
+    if (id) await updateCustomExercise(id, input);
+    else await createCustomExercise(input);
+    haptic.success();
+    router.back();
+  };
+
+  const remove = () =>
+    Alert.alert('Delete exercise?', 'Logged sets keep their history but show as unknown.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          await deleteCustomExercise(id!);
+          router.dismissAll();
+        },
+      },
+    ]);
+
+  return (
+    <>
+      <Stack.Screen options={{ title: id ? 'Edit exercise' : 'New exercise' }} />
+      <Stack.Toolbar placement="left">
+        <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Cancel" onPress={() => router.back()} />
+      </Stack.Toolbar>
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button variant="prominent" disabled={!name.trim()} onPress={save}>
+          Save
+        </Stack.Toolbar.Button>
+      </Stack.Toolbar>
+      <Screen contentContainerClassName="gap-6 pt-4">
+        <Input value={name} onChangeText={setName} placeholder="Exercise name" autoFocus={!id} autoCapitalize="words" />
+        <Section title="Main muscle">
+          <View className="rounded-3xl bg-surface py-3">
+            <MuscleMap muscles={muscle ? { [muscle]: 3 } : {}} height={220} onSelect={(m) => { haptic.tap(); setMuscle(m); }} />
+          </View>
+          <Text className="px-1 text-sm text-muted">Tap the body or pick below.</Text>
+          <View className="flex-row flex-wrap gap-2">
+            {MUSCLES.map((m) => (
+              <Chip key={m} variant={muscle === m ? 'primary' : 'secondary'} color={muscle === m ? 'accent' : 'default'} onPress={() => setMuscle(muscle === m ? null : m)}>
+                <Chip.Label>{capitalize(m)}</Chip.Label>
+              </Chip>
+            ))}
+          </View>
+        </Section>
+        <Section title="Equipment">
+          <View className="flex-row flex-wrap gap-2">
+            {EQUIPMENT.map((e) => (
+              <Chip key={e} variant={equipment === e ? 'primary' : 'secondary'} color={equipment === e ? 'accent' : 'default'} onPress={() => setEquipment(equipment === e ? null : e)}>
+                <Chip.Label>{capitalize(e)}</Chip.Label>
+              </Chip>
+            ))}
+          </View>
+        </Section>
+        {id ? (
+          <Button variant="danger-soft" onPress={remove}>
+            <Button.Label>Delete exercise</Button.Label>
+          </Button>
+        ) : null}
+      </Screen>
+    </>
+  );
+}

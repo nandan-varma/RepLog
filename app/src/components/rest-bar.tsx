@@ -1,46 +1,71 @@
-import * as Haptics from 'expo-haptics';
-import { Button, Surface } from 'heroui-native';
+import { Button, useThemeColor } from 'heroui-native';
 import { useEffect } from 'react';
 import { Text, View } from 'react-native';
+import Animated, { Easing, FadeInDown, FadeOutDown, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+import Svg, { Circle } from 'react-native-svg';
 
-import { setRestEnd } from '@/db/actions';
+import { adjustRest, setRest } from '@/db/actions';
 import { useNow } from '@/hooks/use-now';
 import { formatClock } from '@/lib/format';
+import { haptic } from '@/lib/haptics';
+import { SPRING } from '@/lib/motion';
 
-export function RestBar({ workoutId, endsAt }: { workoutId: number; endsAt: Date }) {
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const R = 18;
+const C = 2 * Math.PI * R;
+
+/** Floating rest timer: a draining ring, the countdown and quick adjustments. */
+export function RestBar({ workoutId, endsAt, total }: { workoutId: number; endsAt: Date; total: number }) {
   const now = useNow(250);
-  const remaining = Math.ceil((endsAt.getTime() - now) / 1000);
-  const finished = remaining <= 0;
+  const [accent, track] = useThemeColor(['accent', 'default']);
+  const remainingMs = endsAt.getTime() - now;
+  const finished = remainingMs <= 0;
+  const progress = useSharedValue(Math.min(1, Math.max(0, remainingMs / (total * 1000))));
+
+  useEffect(() => {
+    const left = endsAt.getTime() - Date.now();
+    progress.set(Math.min(1, Math.max(0, left / (total * 1000))));
+    progress.set(withTiming(0, { duration: Math.max(0, left), easing: Easing.linear }));
+  }, [endsAt, total, progress]);
 
   useEffect(() => {
     if (!finished) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setRestEnd(workoutId, null);
+    haptic.success();
+    setRest(workoutId, null);
   }, [finished, workoutId]);
+
+  const ring = useAnimatedProps(() => ({ strokeDashoffset: C * (1 - progress.get()) }));
 
   if (finished) return null;
 
-  const shift = (seconds: number) => setRestEnd(workoutId, new Date(endsAt.getTime() + seconds * 1000));
-
   return (
-    <View pointerEvents="box-none" className="absolute inset-x-4 bottom-8">
-      <Surface className="flex-row items-center gap-2 rounded-full py-2 pl-5 pr-2 shadow-lg">
-        <View className="flex-1">
-          <Text className="text-xs font-medium uppercase text-muted">Rest</Text>
+    <Animated.View
+      entering={FadeInDown.springify().damping(SPRING.damping).stiffness(SPRING.stiffness)}
+      exiting={FadeOutDown.duration(160)}
+      pointerEvents="box-none"
+      className="absolute inset-x-4 bottom-8"
+    >
+      <View className="flex-row items-center gap-3 rounded-full bg-overlay py-2 pl-2 pr-2 shadow-xl">
+        <Svg width={44} height={44} viewBox="0 0 44 44" style={{ transform: [{ rotate: '-90deg' }] }}>
+          <Circle cx={22} cy={22} r={R} stroke={track} strokeWidth={4} fill="none" />
+          <AnimatedCircle cx={22} cy={22} r={R} stroke={accent} strokeWidth={4} fill="none" strokeLinecap="round" strokeDasharray={C} animatedProps={ring} />
+        </Svg>
+        <View className="min-w-0 flex-1">
+          <Text className="text-[11px] font-semibold uppercase tracking-wide text-muted">Rest</Text>
           <Text className="text-2xl font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
-            {formatClock(remaining)}
+            {formatClock(Math.ceil(remainingMs / 1000))}
           </Text>
         </View>
-        <Button size="sm" variant="secondary" onPress={() => shift(-15)} accessibilityLabel="15 seconds less">
+        <Button size="sm" variant="secondary" accessibilityLabel="15 seconds less" onPress={() => { haptic.tap(); adjustRest(workoutId, -15); }}>
           <Button.Label>−15</Button.Label>
         </Button>
-        <Button size="sm" variant="secondary" onPress={() => shift(15)} accessibilityLabel="15 seconds more">
+        <Button size="sm" variant="secondary" accessibilityLabel="15 seconds more" onPress={() => { haptic.tap(); adjustRest(workoutId, 15); }}>
           <Button.Label>+15</Button.Label>
         </Button>
-        <Button size="sm" onPress={() => setRestEnd(workoutId, null)}>
+        <Button size="sm" onPress={() => { haptic.light(); setRest(workoutId, null); }}>
           <Button.Label>Skip</Button.Label>
         </Button>
-      </Surface>
-    </View>
+      </View>
+    </Animated.View>
   );
 }

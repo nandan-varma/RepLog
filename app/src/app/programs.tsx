@@ -1,0 +1,80 @@
+import { Button, useToast } from 'heroui-native';
+import { Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+
+import { Glyph } from '@/components/glyph';
+import { MuscleMap } from '@/components/muscle-map';
+import { Screen } from '@/components/ui';
+import { PROGRAMS, type Program } from '@/data/programs';
+import { installProgram } from '@/db/actions';
+import { useLive } from '@/db/live';
+import { listRoutines } from '@/db/queries';
+import { useCatalog } from '@/lib/catalog';
+import { capitalize } from '@/lib/format';
+import { haptic } from '@/lib/haptics';
+import { enterAt } from '@/lib/motion';
+
+export default function Programs() {
+  const routines = useLive(listRoutines, []);
+  const installed = new Set(routines?.map((r) => r.folder));
+  return (
+    <Screen contentContainerClassName="gap-4">
+      <Text className="px-1 text-base leading-6 text-muted">Well-known programs, ready to run. Adding one creates its routines on the Train tab.</Text>
+      {PROGRAMS.map((p, i) => (
+        <ProgramCard key={p.id} program={p} index={i} installed={installed.has(p.name)} />
+      ))}
+    </Screen>
+  );
+}
+
+function ProgramCard({ program, index, installed }: { program: Program; index: number; installed: boolean }) {
+  const { get } = useCatalog();
+  const { toast } = useToast();
+  const muscles: Record<string, number> = {};
+  for (const day of program.days) for (const [id] of day.exercises) for (const m of get(id).primaryMuscles) muscles[m] = Math.min(3, (muscles[m] ?? 0) + 1);
+
+  const add = async () => {
+    await installProgram(program.id);
+    haptic.success();
+    toast.show({ variant: 'success', label: `${program.name} added`, description: 'Find it on the Train tab.' });
+  };
+
+  return (
+    <Animated.View entering={enterAt(index)} className="gap-3 rounded-[28px] bg-surface p-4">
+      <View className="flex-row gap-3">
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-xl font-bold text-foreground">{program.name}</Text>
+          <Text className="text-[15px] leading-5 text-muted">{program.summary}</Text>
+          <View className="flex-row flex-wrap gap-1.5 pt-1">
+            <Tag>{program.schedule}</Tag>
+            <Tag>{capitalize(program.goal)}</Tag>
+            <Tag>{program.level === 'new' ? 'Beginner' : program.level === 'some' ? 'Intermediate' : 'Advanced'}</Tag>
+          </View>
+        </View>
+        <View className="w-24 items-center justify-center rounded-2xl bg-background/60">
+          <MuscleMap muscles={muscles} height={70} />
+        </View>
+      </View>
+      {program.days.map((day) => (
+        <View key={day.name} className="gap-0.5">
+          <Text className="text-sm font-semibold text-foreground">{day.name}</Text>
+          <Text className="text-sm leading-5 text-muted">
+            {day.exercises.map(([id, sets, reps]) => `${get(id).name} ${sets}×${reps}`).join('  ·  ')}
+          </Text>
+        </View>
+      ))}
+      <Button variant={installed ? 'secondary' : 'primary'} isDisabled={installed} onPress={add}>
+        {installed ? <Glyph name="check" size={14} weight="bold" /> : null}
+        <Button.Label>{installed ? 'Added' : 'Add program'}</Button.Label>
+      </Button>
+    </Animated.View>
+  );
+}
+
+function Tag({ children }: { children: string }) {
+  return (
+    <View className="rounded-full bg-default px-2.5 py-1">
+      <Text className="text-xs font-medium text-foreground">{children}</Text>
+    </View>
+  );
+}

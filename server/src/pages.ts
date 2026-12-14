@@ -51,7 +51,7 @@ export const privacyPage = () =>
     <h1>Privacy Policy</h1>
     <p>RepLog does not require an account and does not store your workout data on any server. All workouts, sets, and history live only on your device.</p>
     <h2>AI features</h2>
-    <p>When you use an AI feature (form tips, the coach), the exercise name or the text you enter, plus a compact summary of your recent workouts for the coach, are sent to our server, which forwards them to our AI provider to generate a response. This data is not stored after the request completes.</p>
+    <p>When you chat with the coach, your messages, your name, units and today’s date, plus only the workout details the coach looks up to answer you (for example your recent workouts or one exercise’s history), are sent to our server, which forwards them to our AI provider to generate a response. This data is not stored after the request completes.</p>
     <h2>Contact</h2>
     <p>Questions: nandanvarma.me@gmail.com</p>
   `,

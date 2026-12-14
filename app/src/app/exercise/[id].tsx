@@ -1,17 +1,19 @@
-import { Image } from 'expo-image';
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { Button, Card, Chip, Spinner, useThemeColor } from 'heroui-native';
-import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
-import { Sparkline } from '@/components/sparkline';
+import { TrendChart } from '@/components/charts';
+import { ExerciseDemo } from '@/components/exercise-thumb';
+import { Glyph } from '@/components/glyph';
+import { exerciseMuscles, MuscleMap } from '@/components/muscle-map';
+import { Screen, Section, Stat } from '@/components/ui';
+import { useLive } from '@/db/live';
 import { type ExerciseSet, getExerciseSets } from '@/db/queries';
-import { useLive } from '@/db/use-live';
-import { useSettings } from '@/hooks/use-settings';
-import { askFormTip } from '@/lib/api';
-import { exerciseImageUrl, useCatalog } from '@/lib/catalog';
-import { formatDay } from '@/lib/format';
-import { estimateOneRepMax, formatSet, formatWeight } from '@/lib/units';
+import { isCustom, useCatalog } from '@/lib/catalog';
+import { capitalize, formatDay } from '@/lib/format';
+import { enter, enterAt } from '@/lib/motion';
+import { useSettings } from '@/lib/settings';
+import { formatNumber, formatSet, formatWeight, oneRepMax, toDisplay } from '@/lib/units';
 
 interface Session {
   workoutId: number;
@@ -20,17 +22,26 @@ interface Session {
   best: number;
 }
 
-function toSessions(rows: ExerciseSet[]): Session[] {
+function analyse(rows: ExerciseSet[]) {
   const sessions = new Map<number, Session>();
-  for (const row of rows) {
-    const session = sessions.get(row.workoutId) ?? { workoutId: row.workoutId, date: row.startedAt, sets: [], best: 0 };
-    session.sets.push(row);
-    if (row.kind !== 'warmup' && row.weight && row.reps) {
-      session.best = Math.max(session.best, estimateOneRepMax(row.weight, row.reps));
+  let heaviest = 0;
+  let bestSet: ExerciseSet | undefined;
+  let mostReps = 0;
+  for (const r of rows) {
+    const s = sessions.get(r.workoutId) ?? { workoutId: r.workoutId, date: r.date, sets: [], best: 0 };
+    s.sets.push(r);
+    if (r.kind !== 'warmup' && r.reps) {
+      const w = r.weight ?? 0;
+      s.best = Math.max(s.best, oneRepMax(w, r.reps));
+      heaviest = Math.max(heaviest, w);
+      mostReps = Math.max(mostReps, r.reps);
+      if (!bestSet || w * r.reps > (bestSet.weight ?? 0) * (bestSet.reps ?? 0)) bestSet = r;
     }
-    sessions.set(row.workoutId, session);
+    sessions.set(r.workoutId, s);
   }
-  return [...sessions.values()];
+  const list = [...sessions.values()];
+  const best = Math.max(0, ...list.map((s) => s.best));
+  return { list, best, heaviest, bestSet, mostReps };
 }
 
 export default function ExerciseScreen() {
@@ -38,115 +49,120 @@ export default function ExerciseScreen() {
   const exercise = useCatalog().get(id);
   const rows = useLive(() => getExerciseSets(id), [id]);
   const { unit } = useSettings();
-  const accent = useThemeColor('accent');
-  const [tip, setTip] = useState<string | Error | 'loading'>();
+  const stats = analyse(rows ?? []);
+  const trend = stats.list.filter((s) => s.best > 0).reverse().map((s) => toDisplay(s.best, unit));
+  const meta = [exercise.equipment, exercise.level, exercise.mechanic].filter((m): m is string => !!m);
 
-  const sessions = toSessions(rows ?? []);
-  const working = (rows ?? []).filter((r) => r.kind !== 'warmup' && r.weight != null);
-  const heaviest = working.reduce((max, r) => Math.max(max, r.weight!), 0);
-  const bestOneRepMax = sessions.reduce((max, s) => Math.max(max, s.best), 0);
-  const chart = sessions
-    .filter((s) => s.best > 0)
-    .reverse()
-    .map((s) => s.best);
-
-  const loadTip = () => {
-    setTip('loading');
-    askFormTip(exercise.name).then(setTip, (error: Error) => setTip(error));
-  };
-
-  const meta = [...exercise.primaryMuscles, exercise.equipment, exercise.level].filter((m): m is string => !!m);
+  const ask = () =>
+    router.push({ pathname: '/coach', params: { prompt: `Give me form cues and a progression tip for ${exercise.name}.` } });
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-5 p-4 pb-16">
-      <Stack.Screen options={{ title: exercise.name }} />
-
-      {exercise.images.length ? (
-        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} className="-mx-4" contentContainerClassName="gap-3 px-4">
-          {exercise.images.map((path) => (
-            <Image
-              key={path}
-              source={exerciseImageUrl(path)}
-              style={{ width: 300, height: 220, borderRadius: 20 }}
-              contentFit="cover"
-              transition={200}
-            />
-          ))}
-        </ScrollView>
-      ) : null}
-
-      {meta.length ? (
-        <View className="flex-row flex-wrap gap-2">
-          {meta.map((m) => (
-            <Chip key={m} size="sm" variant="secondary" color="default">
-              <Chip.Label className="capitalize">{m}</Chip.Label>
-            </Chip>
-          ))}
-        </View>
-      ) : null}
-
-      <View className="flex-row gap-3">
-        <StatCard label="Est. 1RM" value={bestOneRepMax ? formatWeight(bestOneRepMax, unit) : '–'} />
-        <StatCard label="Heaviest" value={heaviest ? formatWeight(heaviest, unit) : '–'} />
-        <StatCard label="Sessions" value={String(sessions.length)} />
-      </View>
-
-      {chart.length >= 2 ? (
-        <Card className="gap-2">
-          <Card.Title>Estimated 1RM</Card.Title>
-          <Sparkline values={chart} color={accent} />
-        </Card>
-      ) : null}
-
-      <Card className="gap-2">
-        <Card.Title>Form tip</Card.Title>
-        {tip === undefined ? (
-          <Button variant="secondary" onPress={loadTip}>
-            <Button.Label>Ask the coach</Button.Label>
-          </Button>
-        ) : tip === 'loading' ? (
-          <Spinner />
-        ) : tip instanceof Error ? (
-          <Text className="text-danger">{tip.message}</Text>
-        ) : (
-          <Text className="text-base text-foreground">{tip}</Text>
-        )}
-      </Card>
-
-      {sessions.length ? (
-        <View className="gap-2">
-          <Text className="text-xl font-bold text-foreground">History</Text>
-          {sessions.map((s) => (
-            <Card key={s.workoutId} className="gap-1">
-              <Card.Description>{formatDay(s.date)}</Card.Description>
-              <Text className="text-base text-foreground">{s.sets.map((r) => formatSet(r.weight, r.reps, unit)).join('  ·  ')}</Text>
-            </Card>
-          ))}
-        </View>
-      ) : null}
-
-      {exercise.instructions.length ? (
-        <View className="gap-2">
-          <Text className="text-xl font-bold text-foreground">How to</Text>
-          {exercise.instructions.map((step, i) => (
-            <View key={i} className="flex-row gap-3">
-              <Text className="w-5 font-semibold text-accent">{i + 1}</Text>
-              <Text className="flex-1 text-base leading-6 text-foreground">{step}</Text>
+    <>
+      <Stack.Screen options={{ title: '' }} />
+      <Stack.Toolbar placement="right">
+        {isCustom(id) ? (
+          <Stack.Toolbar.Button icon="pencil" accessibilityLabel="Edit" onPress={() => router.push({ pathname: '/exercise/edit', params: { id } })} />
+        ) : null}
+        <Stack.Toolbar.Button icon="sparkles" accessibilityLabel="Ask the coach" onPress={ask} />
+      </Stack.Toolbar>
+      <Screen contentContainerClassName="gap-6">
+        <Animated.View entering={enter} className="gap-3">
+          <ExerciseDemo exercise={exercise} />
+          <Text className="text-3xl font-bold tracking-tight text-foreground">{exercise.name}</Text>
+          {meta.length ? (
+            <View className="flex-row flex-wrap gap-1.5">
+              {meta.map((m) => (
+                <View key={m} className="rounded-full bg-surface px-3 py-1.5">
+                  <Text className="text-sm font-medium text-foreground">{capitalize(m)}</Text>
+                </View>
+              ))}
             </View>
-          ))}
-        </View>
-      ) : null}
-    </ScrollView>
+          ) : null}
+        </Animated.View>
+
+        {exercise.primaryMuscles.length ? (
+          <View className="flex-row items-center rounded-3xl bg-surface p-3">
+            <View className="w-[55%]">
+              <MuscleMap muscles={exerciseMuscles(exercise.primaryMuscles, exercise.secondaryMuscles)} height={150} />
+            </View>
+            <View className="min-w-0 flex-1 gap-3">
+              <View>
+                <Text className="text-xs font-semibold uppercase tracking-wide text-accent">Primary</Text>
+                <Text className="text-base font-medium text-foreground">{exercise.primaryMuscles.map(capitalize).join(', ')}</Text>
+              </View>
+              {exercise.secondaryMuscles.length ? (
+                <View>
+                  <Text className="text-xs font-semibold uppercase tracking-wide text-muted">Also works</Text>
+                  <Text className="text-sm text-foreground/80">{exercise.secondaryMuscles.map(capitalize).join(', ')}</Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+
+        {stats.list.length ? (
+          <Section title="Records">
+            <View className="flex-row flex-wrap gap-3">
+              <Tile glyph="trophy" label="Est. 1RM" value={formatWeight(stats.best, unit)} />
+              <Tile glyph="dumbbell" label="Heaviest" value={formatWeight(stats.heaviest, unit)} />
+              <Tile glyph="bolt" label="Best set" value={stats.bestSet ? formatSet(stats.bestSet.weight, stats.bestSet.reps, unit) : '–'} />
+              <Tile glyph="calendar" label="Sessions" value={String(stats.list.length)} />
+            </View>
+          </Section>
+        ) : null}
+
+        {trend.length >= 2 ? (
+          <Section title="Estimated 1RM">
+            <View className="rounded-3xl bg-surface p-4">
+              <TrendChart values={trend} format={(n) => `${formatNumber(n)} ${unit}`} />
+            </View>
+          </Section>
+        ) : null}
+
+        {stats.list.length ? (
+          <Section title="History">
+            {stats.list.slice(0, 12).map((s, i) => (
+              <Animated.View key={s.workoutId} entering={enterAt(i)} className="flex-row gap-3 rounded-2xl bg-surface p-3">
+                <View className="w-20">
+                  <Text className="text-sm font-semibold text-foreground">{formatDay(s.date)}</Text>
+                  {s.best === stats.best && s.best > 0 ? (
+                    <View className="mt-1 flex-row items-center gap-1">
+                      <Glyph name="trophy" size={11} tone="warning" />
+                      <Text className="text-[11px] font-bold text-warning">RECORD</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text className="min-w-0 flex-1 text-sm leading-6 text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
+                  {s.sets.map((r) => formatSet(r.weight, r.reps, unit)).join('   ')}
+                </Text>
+              </Animated.View>
+            ))}
+          </Section>
+        ) : null}
+
+        {exercise.instructions.length ? (
+          <Section title="How to">
+            <View className="gap-3 rounded-3xl bg-surface p-4">
+              {exercise.instructions.map((step, i) => (
+                <View key={i} className="flex-row gap-3">
+                  <View className="h-6 w-6 items-center justify-center rounded-full bg-accent/15">
+                    <Text className="text-xs font-bold text-accent">{i + 1}</Text>
+                  </View>
+                  <Text className="min-w-0 flex-1 text-[15px] leading-6 text-foreground">{step}</Text>
+                </View>
+              ))}
+            </View>
+          </Section>
+        ) : null}
+      </Screen>
+    </>
   );
 }
 
-function StatCard({ label, value }: { label: string; value: string }) {
+function Tile({ glyph, label, value }: { glyph: 'trophy' | 'dumbbell' | 'bolt' | 'calendar'; label: string; value: string }) {
   return (
-    <Card className="flex-1 gap-1 p-3">
-      <Text className="text-xs font-medium uppercase text-muted">{label}</Text>
-      <Text className="text-lg font-bold text-foreground" numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </Text>
-    </Card>
+    <View className="min-w-[45%] flex-1 rounded-3xl bg-surface p-4">
+      <Stat glyph={glyph} label={label} value={value} />
+    </View>
   );
 }

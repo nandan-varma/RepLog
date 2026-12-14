@@ -1,112 +1,109 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
-import { cancelRestAlert, scheduleRestAlert } from '@/lib/rest-alert';
+import { PROGRAMS } from '@/data/programs';
+import { exerciseName } from '@/lib/catalog';
+import { saveWorkoutToHealth } from '@/lib/health';
+import { syncRestAlerts } from '@/lib/rest';
+import { ACCENTS, getSettings } from '@/lib/settings';
+import { formatSet, oneRepMax, warmupSets } from '@/lib/units';
 
 import { db } from './index';
-import { getActiveWorkout, getLastSets, getSettings, getWorkout, type Settings } from './queries';
-import { customExercises, routineExercises, routines, type SetKind, sets, settings, workoutExercises, workouts } from './schema';
-
-const DEFAULT_SET_COUNT = 3;
+import { bestOneRepMax, getActiveWorkout, getLastSession, getRoutine, getWorkout } from './queries';
+import { customExercises, kv, routineExercises, routines, type SetKind, sets, workoutExercises, workouts } from './schema';
 
 export interface PlanItem {
   exerciseId: string;
-  setCount?: number;
+  sets?: number;
+  reps?: number | null;
+  restSeconds?: number | null;
+  superset?: number | null;
 }
 
-/** Starts a workout, or returns the one already in progress. */
-export async function startWorkout(name: string, plan: PlanItem[] = []): Promise<number> {
-  const active = await getActiveWorkout();
-  if (active) return active.id;
-  const [workout] = await db.insert(workouts).values({ name, startedAt: new Date() }).returning({ id: workouts.id });
+const DEFAULT_SETS = 3;
+
+// ─── Workouts ────────────────────────────────────────────────────────────────
+
+/** Starts a workout. Throws if one is already running, so nothing is silently replaced. */
+export async function startWorkout(name: string, plan: PlanItem[] = [], routineId?: number) {
+  if (await getActiveWorkout()) throw new Error('Finish or discard the current workout first.');
+  const [workout] = await db
+    .insert(workouts)
+    .values({ name, startedAt: new Date(), routineId })
+    .returning({ id: workouts.id });
   await addExercises(workout.id, plan);
   return workout.id;
 }
 
-/** Adds exercises with sets pre-filled from the last time each was done, so logging is one tap per set. */
+export async function startRoutine(routineId: number) {
+  const routine = await getRoutine(routineId);
+  if (!routine) throw new Error(`Routine ${routineId} not found`);
+  return startWorkout(routine.name, routine.exercises, routine.id);
+}
+
+export async function repeatWorkout(workoutId: number) {
+  const workout = await getWorkout(workoutId);
+  if (!workout) throw new Error(`Workout ${workoutId} not found`);
+  return startWorkout(
+    workout.name,
+    workout.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length, superset: e.superset, restSeconds: e.restSeconds })),
+  );
+}
+
+/**
+ * Adds exercises with sets pre-filled from last time. When a routine sets a rep target and every
+ * working set last time hit it, the weight goes up by one increment: simple progressive overload.
+ */
 export async function addExercises(workoutId: number, plan: PlanItem[]) {
+  const { increment } = await getSettings();
   const [{ max }] = await db
     .select({ max: sql<number | null>`max(${workoutExercises.position})` })
     .from(workoutExercises)
     .where(eq(workoutExercises.workoutId, workoutId));
   let position = (max ?? -1) + 1;
 
-  for (const { exerciseId, setCount } of plan) {
-    const last = await getLastSets(exerciseId);
-    const count = setCount ?? Math.max(last.length, DEFAULT_SET_COUNT);
+  for (const item of plan) {
+    const last = (await getLastSession(item.exerciseId)).filter((s) => s.kind !== 'warmup');
+    const target = item.reps ?? null;
+    const progressed = target != null && last.length > 0 && last.every((s) => (s.reps ?? 0) >= target);
+    const count = item.sets ?? Math.max(last.length, DEFAULT_SETS);
+
     const [exercise] = await db
       .insert(workoutExercises)
-      .values({ workoutId, exerciseId, position: position++ })
+      .values({
+        workoutId,
+        exerciseId: item.exerciseId,
+        position: position++,
+        superset: item.superset ?? null,
+        restSeconds: item.restSeconds ?? null,
+      })
       .returning({ id: workoutExercises.id });
+
     await db.insert(sets).values(
       Array.from({ length: count }, (_, i) => {
         const previous = last[i] ?? last.at(-1);
+        const weight = previous?.weight ?? null;
         return {
           workoutExerciseId: exercise.id,
           position: i,
-          kind: last[i]?.kind ?? 'normal',
-          weight: previous?.weight ?? null,
-          reps: previous?.reps ?? null,
+          weight: weight && progressed ? weight + increment : weight,
+          reps: target ?? previous?.reps ?? null,
+          targetReps: target,
         };
       }),
     );
   }
 }
 
-export const removeExercise = (workoutExerciseId: number) =>
-  db.delete(workoutExercises).where(eq(workoutExercises.id, workoutExerciseId));
+export const updateWorkout = (
+  id: number,
+  patch: Partial<{ name: string; notes: string; startedAt: Date; endedAt: Date }>,
+) => db.update(workouts).set(patch).where(eq(workouts.id, id));
 
-/** Appends a set that copies the previous one. */
-export async function addSet(workoutExerciseId: number) {
-  const existing = await db.select().from(sets).where(eq(sets.workoutExerciseId, workoutExerciseId));
-  const last = existing.sort((a, b) => a.position - b.position).at(-1);
-  await db.insert(sets).values({
-    workoutExerciseId,
-    position: (last?.position ?? -1) + 1,
-    weight: last?.weight ?? null,
-    reps: last?.reps ?? null,
-  });
-}
-
-export const updateSet = (id: number, patch: { weight?: number | null; reps?: number | null; kind?: SetKind }) =>
-  db.update(sets).set(patch).where(eq(sets.id, id));
-
-export const removeSet = (id: number) => db.delete(sets).where(eq(sets.id, id));
-
-export async function completeSet(id: number, workoutId: number, done: boolean) {
-  await db.update(sets).set({ done }).where(eq(sets.id, id));
-  if (done) await startRest(workoutId);
-}
-
-export async function startRest(workoutId: number) {
-  const { restSeconds } = await getSettings();
-  if (restSeconds <= 0) return;
-  await setRestEnd(workoutId, new Date(Date.now() + restSeconds * 1000));
-}
-
-/** Moves the rest timer's end; a time in the past stops it. */
-export async function setRestEnd(workoutId: number, endsAt: Date | null) {
-  const running = endsAt && endsAt.getTime() > Date.now() ? endsAt : null;
-  await db.update(workouts).set({ restEndsAt: running }).where(eq(workouts.id, workoutId));
-  if (running) await scheduleRestAlert(running);
-  else await cancelRestAlert();
-}
-
-export const renameWorkout = (id: number, name: string) => db.update(workouts).set({ name }).where(eq(workouts.id, id));
-
-/**
- * Drops unchecked sets and empty exercises, then closes the workout.
- * Returns false (and deletes the workout) when nothing was logged.
- */
+/** Drops unchecked sets and empty exercises, closes the workout and saves it to Apple Health. */
 export async function finishWorkout(id: number): Promise<boolean> {
-  const workout = await getWorkout(id);
-  if (!workout) throw new Error(`Workout ${id} not found`);
-  await cancelRestAlert();
-
+  await setRest(id, null);
   await db.delete(sets).where(
-    and(
-      eq(sets.done, false),
-      sql`${sets.workoutExerciseId} in (select id from workout_exercises where workout_id = ${id})`,
-    ),
+    and(eq(sets.done, false), sql`${sets.workoutExerciseId} in (select id from workout_exercises where workout_id = ${id})`),
   );
   await db
     .delete(workoutExercises)
@@ -116,56 +113,328 @@ export async function finishWorkout(id: number): Promise<boolean> {
         sql`not exists (select 1 from sets where sets.workout_exercise_id = ${workoutExercises.id})`,
       ),
     );
-
-  const logged = workout.exercises.some((e) => e.sets.some((s) => s.done));
-  if (!logged) {
-    await deleteWorkout(id);
+  const workout = await getWorkout(id);
+  if (!workout?.exercises.length) {
+    await db.delete(workouts).where(eq(workouts.id, id));
     return false;
   }
-  await db.update(workouts).set({ endedAt: new Date(), restEndsAt: null }).where(eq(workouts.id, id));
+  const endedAt = new Date();
+  await db.update(workouts).set({ endedAt }).where(eq(workouts.id, id));
+  if ((await getSettings()).health) await saveWorkoutToHealth(workout.startedAt, endedAt);
   return true;
 }
 
-export async function deleteWorkout(id: number) {
+export async function discardWorkout(id: number) {
+  await setRest(id, null);
   await db.delete(workouts).where(eq(workouts.id, id));
 }
 
-export async function discardWorkout(id: number) {
-  await cancelRestAlert();
-  await deleteWorkout(id);
-}
+export const deleteWorkout = (id: number) => db.delete(workouts).where(eq(workouts.id, id));
 
-export async function createRoutine(name: string, items: Required<PlanItem>[]) {
-  const [routine] = await db.insert(routines).values({ name, createdAt: new Date() }).returning({ id: routines.id });
-  if (items.length) {
-    await db
-      .insert(routineExercises)
-      .values(items.map((item, position) => ({ ...item, routineId: routine.id, position })));
-  }
-  return routine.id;
-}
+// ─── Rest timer ──────────────────────────────────────────────────────────────
 
-export async function createRoutineFromWorkout(workoutId: number, name: string) {
+async function nextUp(workoutId: number) {
   const workout = await getWorkout(workoutId);
-  if (!workout) throw new Error(`Workout ${workoutId} not found`);
-  return createRoutine(
-    name,
-    workout.exercises.map((e) => ({ exerciseId: e.exerciseId, setCount: Math.max(e.sets.length, 1) })),
+  const { unit } = await getSettings();
+  for (const exercise of workout?.exercises ?? []) {
+    const set = exercise.sets.find((s) => !s.done);
+    if (set) return `${await exerciseName(exercise.exerciseId)} · ${formatSet(set.weight, set.reps, unit)}`;
+  }
+  return undefined;
+}
+
+/** Starts (seconds), or stops (null) the rest timer. */
+export async function setRest(workoutId: number, seconds: number | null) {
+  const endsAt = seconds ? new Date(Date.now() + seconds * 1000) : null;
+  await db.update(workouts).set({ restEndsAt: endsAt, restSeconds: seconds }).where(eq(workouts.id, workoutId));
+  const { liveActivity, accent } = await getSettings();
+  await syncRestAlerts({ endsAt, next: endsAt ? await nextUp(workoutId) : undefined, liveActivity, accent: ACCENTS[accent].dark });
+}
+
+/** Moves the end of a running rest by `delta` seconds; stops it if that is already past. */
+export async function adjustRest(workoutId: number, delta: number) {
+  const [w] = await db.select().from(workouts).where(eq(workouts.id, workoutId));
+  if (!w?.restEndsAt) return;
+  const remaining = Math.round((w.restEndsAt.getTime() - Date.now()) / 1000) + delta;
+  if (remaining <= 0) return setRest(workoutId, null);
+  const endsAt = new Date(Date.now() + remaining * 1000);
+  await db
+    .update(workouts)
+    .set({ restEndsAt: endsAt, restSeconds: Math.max(w.restSeconds ?? 0, remaining) })
+    .where(eq(workouts.id, workoutId));
+  const { liveActivity, accent } = await getSettings();
+  await syncRestAlerts({ endsAt, next: await nextUp(workoutId), liveActivity, accent: ACCENTS[accent].dark });
+}
+
+// ─── Exercises in a workout ─────────────────────────────────────────────────
+
+export const removeExercise = (id: number) => db.delete(workoutExercises).where(eq(workoutExercises.id, id));
+
+export const replaceExercise = (id: number, exerciseId: string) =>
+  db.update(workoutExercises).set({ exerciseId }).where(eq(workoutExercises.id, id));
+
+export const updateExercise = (id: number, patch: Partial<{ notes: string; restSeconds: number | null }>) =>
+  db.update(workoutExercises).set(patch).where(eq(workoutExercises.id, id));
+
+export async function reorderExercises(orderedIds: number[]) {
+  for (const [position, id] of orderedIds.entries()) {
+    await db.update(workoutExercises).set({ position }).where(eq(workoutExercises.id, id));
+  }
+}
+
+/** Links an exercise with the next one as a superset, or unlinks it. */
+export async function toggleSuperset(id: number) {
+  const [current] = await db.select().from(workoutExercises).where(eq(workoutExercises.id, id));
+  const siblings = await db
+    .select()
+    .from(workoutExercises)
+    .where(eq(workoutExercises.workoutId, current.workoutId))
+    .orderBy(asc(workoutExercises.position));
+
+  if (current.superset != null) {
+    await db.update(workoutExercises).set({ superset: null }).where(eq(workoutExercises.id, id));
+    const rest = siblings.filter((s) => s.superset === current.superset && s.id !== id);
+    if (rest.length === 1) await db.update(workoutExercises).set({ superset: null }).where(eq(workoutExercises.id, rest[0].id));
+    return;
+  }
+  const next = siblings[siblings.findIndex((s) => s.id === id) + 1];
+  if (!next) throw new Error('Add another exercise below to make a superset.');
+  const group = next.superset ?? id;
+  await db.update(workoutExercises).set({ superset: group }).where(inArray(workoutExercises.id, [id, next.id]));
+}
+
+// ─── Sets ────────────────────────────────────────────────────────────────────
+
+export async function addSet(workoutExerciseId: number) {
+  const [last] = await db
+    .select()
+    .from(sets)
+    .where(eq(sets.workoutExerciseId, workoutExerciseId))
+    .orderBy(sql`${sets.position} desc`)
+    .limit(1);
+  await db.insert(sets).values({
+    workoutExerciseId,
+    position: (last?.position ?? -1) + 1,
+    weight: last?.weight ?? null,
+    reps: last?.reps ?? null,
+    targetReps: last?.targetReps ?? null,
+  });
+}
+
+export const updateSet = (
+  id: number,
+  patch: Partial<{ weight: number | null; reps: number | null; rpe: number | null; kind: SetKind }>,
+) => db.update(sets).set(patch).where(eq(sets.id, id));
+
+/** Deletes a set and returns it so the caller can offer undo. */
+export async function removeSet(id: number) {
+  const [row] = await db.delete(sets).where(eq(sets.id, id)).returning();
+  return row;
+}
+
+export const restoreSet = (row: typeof sets.$inferSelect) => db.insert(sets).values(row);
+
+/** Inserts a warm-up ramp before the first working set. */
+export async function addWarmups(workoutExerciseId: number) {
+  const { barWeight, increment } = await getSettings();
+  const existing = await db.select().from(sets).where(eq(sets.workoutExerciseId, workoutExerciseId)).orderBy(asc(sets.position));
+  const work = existing.find((s) => s.kind !== 'warmup' && s.weight);
+  if (!work?.weight) throw new Error('Enter a working weight first.');
+  const ramp = warmupSets(work.weight, barWeight, increment);
+  if (!ramp.length) return;
+  for (const s of existing) await db.update(sets).set({ position: s.position + ramp.length }).where(eq(sets.id, s.id));
+  await db.insert(sets).values(ramp.map((r, i) => ({ workoutExerciseId, position: i, kind: 'warmup' as const, ...r })));
+}
+
+/**
+ * Checks a set off. Returns whether it is a new personal record and starts the rest timer,
+ * except mid-superset, where you move straight to the partner exercise.
+ */
+export async function completeSet(setId: number, done: boolean) {
+  const [set] = await db
+    .update(sets)
+    .set({ done, completedAt: done ? new Date() : null })
+    .where(eq(sets.id, setId))
+    .returning();
+  const [exercise] = await db.select().from(workoutExercises).where(eq(workoutExercises.id, set.workoutExerciseId));
+  if (!done) return { pr: false };
+
+  const pr =
+    set.kind !== 'warmup' && !!set.weight && !!set.reps
+      ? (async () => {
+          const best = await bestOneRepMax(exercise.exerciseId, exercise.workoutId, set.id);
+          return best > 0 && oneRepMax(set.weight!, set.reps!) > best + 0.01;
+        })()
+      : Promise.resolve(false);
+
+  let lastInGroup = true;
+  if (exercise.superset != null) {
+    const group = await db
+      .select({ id: workoutExercises.id })
+      .from(workoutExercises)
+      .where(and(eq(workoutExercises.workoutId, exercise.workoutId), eq(workoutExercises.superset, exercise.superset)))
+      .orderBy(asc(workoutExercises.position));
+    lastInGroup = group.at(-1)?.id === exercise.id;
+  }
+  if (lastInGroup) {
+    const seconds = exercise.restSeconds ?? (await getSettings()).restSeconds;
+    if (seconds > 0) await setRest(exercise.workoutId, seconds);
+  }
+  return { pr: await pr };
+}
+
+/** Records already-completed sets (from the coach), adding the exercise if it isn't in the workout yet. */
+export async function logSets(workoutId: number, exerciseId: string, done: { weight: number | null; reps: number; rpe?: number | null }[]) {
+  let [exercise] = await db
+    .select()
+    .from(workoutExercises)
+    .where(and(eq(workoutExercises.workoutId, workoutId), eq(workoutExercises.exerciseId, exerciseId)))
+    .orderBy(sql`${workoutExercises.position} desc`)
+    .limit(1);
+  if (!exercise) {
+    const [{ max }] = await db
+      .select({ max: sql<number | null>`max(${workoutExercises.position})` })
+      .from(workoutExercises)
+      .where(eq(workoutExercises.workoutId, workoutId));
+    [exercise] = await db.insert(workoutExercises).values({ workoutId, exerciseId, position: (max ?? -1) + 1 }).returning();
+  }
+  const existing = await db.select().from(sets).where(eq(sets.workoutExerciseId, exercise.id)).orderBy(asc(sets.position));
+  // Fill unchecked pre-filled sets first, then append.
+  const open = existing.filter((s) => !s.done);
+  let position = (existing.at(-1)?.position ?? -1) + 1;
+  for (const entry of done) {
+    const values = { weight: entry.weight, reps: entry.reps, rpe: entry.rpe ?? null, done: true, completedAt: new Date() };
+    const slot = open.shift();
+    if (slot) await db.update(sets).set(values).where(eq(sets.id, slot.id));
+    else await db.insert(sets).values({ ...values, workoutExerciseId: exercise.id, position: position++ });
+  }
+}
+
+// ─── Routines & programs ─────────────────────────────────────────────────────
+
+export interface RoutineInput {
+  name: string;
+  notes?: string;
+  folder?: string | null;
+  exercises: (PlanItem & { sets: number })[];
+}
+
+async function writeItems(routineId: number, items: RoutineInput['exercises']) {
+  await db.delete(routineExercises).where(eq(routineExercises.routineId, routineId));
+  if (!items.length) return;
+  await db.insert(routineExercises).values(
+    items.map((e, position) => ({
+      routineId,
+      position,
+      exerciseId: e.exerciseId,
+      sets: e.sets,
+      reps: e.reps ?? null,
+      restSeconds: e.restSeconds ?? null,
+      superset: e.superset ?? null,
+    })),
   );
 }
 
-export const renameRoutine = (id: number, name: string) => db.update(routines).set({ name }).where(eq(routines.id, id));
+export async function createRoutine(input: RoutineInput) {
+  const [{ max }] = await db.select({ max: sql<number | null>`max(${routines.position})` }).from(routines);
+  const [routine] = await db
+    .insert(routines)
+    .values({ name: input.name, notes: input.notes ?? '', folder: input.folder ?? null, position: (max ?? -1) + 1, createdAt: new Date() })
+    .returning({ id: routines.id });
+  await writeItems(routine.id, input.exercises);
+  return routine.id;
+}
+
+export async function updateRoutine(id: number, patch: Partial<RoutineInput>) {
+  const { exercises, ...fields } = patch;
+  if (Object.keys(fields).length) await db.update(routines).set(fields).where(eq(routines.id, id));
+  if (exercises) await writeItems(id, exercises);
+}
+
 export const deleteRoutine = (id: number) => db.delete(routines).where(eq(routines.id, id));
 
-export async function createCustomExercise(name: string) {
+export async function duplicateRoutine(id: number) {
+  const routine = await getRoutine(id);
+  if (!routine) throw new Error(`Routine ${id} not found`);
+  return createRoutine({ name: `${routine.name} copy`, notes: routine.notes, folder: routine.folder, exercises: routine.exercises });
+}
+
+export async function routineFromWorkout(workoutId: number) {
+  const workout = await getWorkout(workoutId);
+  if (!workout) throw new Error(`Workout ${workoutId} not found`);
+  return createRoutine({
+    name: workout.name,
+    exercises: workout.exercises.map((e) => ({
+      exerciseId: e.exerciseId,
+      sets: e.sets.filter((s) => s.kind !== 'warmup').length || 1,
+      reps: e.sets.find((s) => s.kind !== 'warmup')?.reps ?? null,
+      restSeconds: e.restSeconds,
+      superset: e.superset,
+    })),
+  });
+}
+
+export async function installProgram(programId: string) {
+  const program = PROGRAMS.find((p) => p.id === programId);
+  if (!program) throw new Error(`Unknown program ${programId}`);
+  for (const day of program.days) {
+    await createRoutine({
+      name: day.name,
+      folder: program.name,
+      exercises: day.exercises.map(([exerciseId, setCount, reps]) => ({ exerciseId, sets: setCount, reps })),
+    });
+  }
+}
+
+export async function addRoutineExercises(routineId: number, exerciseIds: string[]) {
+  const [{ max }] = await db
+    .select({ max: sql<number | null>`max(${routineExercises.position})` })
+    .from(routineExercises)
+    .where(eq(routineExercises.routineId, routineId));
+  if (!exerciseIds.length) return;
+  await db.insert(routineExercises).values(
+    exerciseIds.map((exerciseId, i) => ({ routineId, exerciseId, position: (max ?? -1) + 1 + i, sets: DEFAULT_SETS, reps: 10 })),
+  );
+}
+
+export const updateRoutineExercise = (id: number, patch: Partial<{ sets: number; reps: number | null; restSeconds: number | null; exerciseId: string }>) =>
+  db.update(routineExercises).set(patch).where(eq(routineExercises.id, id));
+
+export const removeRoutineExercise = (id: number) => db.delete(routineExercises).where(eq(routineExercises.id, id));
+
+export async function reorderRoutineExercises(orderedIds: number[]) {
+  for (const [position, id] of orderedIds.entries()) {
+    await db.update(routineExercises).set({ position }).where(eq(routineExercises.id, id));
+  }
+}
+
+export const deleteFolder = (folder: string) => db.delete(routines).where(eq(routines.folder, folder));
+
+// ─── Custom exercises ────────────────────────────────────────────────────────
+
+export interface CustomExerciseInput {
+  name: string;
+  muscle?: string | null;
+  equipment?: string | null;
+}
+
+export async function createCustomExercise(input: CustomExerciseInput) {
   const id = `custom:${Date.now().toString(36)}`;
-  await db.insert(customExercises).values({ id, name: name.trim() });
+  await db.insert(customExercises).values({ id, name: input.name.trim(), muscle: input.muscle ?? null, equipment: input.equipment ?? null });
   return id;
 }
 
-export async function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
-  await db
-    .insert(settings)
-    .values({ key, value: String(value) })
-    .onConflictDoUpdate({ target: settings.key, set: { value: String(value) } });
+export const updateCustomExercise = (id: string, input: CustomExerciseInput) =>
+  db.update(customExercises).set({ ...input, name: input.name.trim() }).where(eq(customExercises.id, id));
+
+export const deleteCustomExercise = (id: string) => db.delete(customExercises).where(eq(customExercises.id, id));
+
+// ─── Everything ──────────────────────────────────────────────────────────────
+
+export async function eraseAllData() {
+  await syncRestAlerts({ endsAt: null, liveActivity: false });
+  await db.delete(workouts);
+  await db.delete(routines);
+  await db.delete(customExercises);
+  await db.delete(kv);
 }

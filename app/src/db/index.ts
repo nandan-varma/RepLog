@@ -3,7 +3,7 @@ import { openDatabaseSync } from 'expo-sqlite';
 
 import * as schema from './schema';
 
-const sqlite = openDatabaseSync('replog-v2.db', { enableChangeListener: true });
+const sqlite = openDatabaseSync('replog3.db', { enableChangeListener: true });
 sqlite.execSync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
 export const db = drizzle(sqlite, { schema });

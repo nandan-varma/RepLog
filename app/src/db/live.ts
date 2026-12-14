@@ -2,9 +2,8 @@ import { addDatabaseChangeListener } from 'expo-sqlite';
 import { type DependencyList, useEffect, useState } from 'react';
 
 /**
- * Runs `query` and re-runs it after any database write, so screens stay in sync with
- * nested data (drizzle's own useLiveQuery only watches the root table). Errors are
- * rethrown during render so the route error boundary shows them.
+ * Runs `query` and re-runs it after any database write, so every screen reflects nested
+ * changes (drizzle's useLiveQuery only watches the root table). Errors surface in render.
  */
 export function useLive<T>(query: () => Promise<T>, deps: DependencyList): T | undefined {
   const [state, setState] = useState<{ data?: T; error?: unknown }>({});
@@ -20,7 +19,6 @@ export function useLive<T>(query: () => Promise<T>, deps: DependencyList): T | u
       );
     };
     run();
-    // Writes arrive as one event per row; coalesce a burst into a single re-run.
     const subscription = addDatabaseChangeListener(() => {
       timer ??= setTimeout(run, 16);
     });

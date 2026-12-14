@@ -2,64 +2,97 @@ import { relations } from 'drizzle-orm';
 import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 const id = () => integer('id').primaryKey({ autoIncrement: true });
-const timestamp = (name: string) => integer(name, { mode: 'timestamp_ms' });
+const time = (name: string) => integer(name, { mode: 'timestamp_ms' });
 
 export const workouts = sqliteTable('workouts', {
   id: id(),
   name: text('name').notNull(),
-  startedAt: timestamp('started_at').notNull(),
-  endedAt: timestamp('ended_at'),
-  /** When the current rest period ends; null when no rest timer is running. */
-  restEndsAt: timestamp('rest_ends_at'),
+  notes: text('notes').notNull().default(''),
+  startedAt: time('started_at').notNull(),
+  endedAt: time('ended_at'),
+  routineId: integer('routine_id'),
+  /** Running rest timer: when it ends and how long it was set for (for the progress ring). */
+  restEndsAt: time('rest_ends_at'),
+  restSeconds: integer('rest_seconds'),
 });
 
-export const workoutExercises = sqliteTable('workout_exercises', {
-  id: id(),
-  workoutId: integer('workout_id')
-    .notNull()
-    .references(() => workouts.id, { onDelete: 'cascade' }),
-  exerciseId: text('exercise_id').notNull(),
-  position: integer('position').notNull(),
-}, (t) => [index('workout_exercises_workout_idx').on(t.workoutId), index('workout_exercises_exercise_idx').on(t.exerciseId)]);
+export const workoutExercises = sqliteTable(
+  'workout_exercises',
+  {
+    id: id(),
+    workoutId: integer('workout_id')
+      .notNull()
+      .references(() => workouts.id, { onDelete: 'cascade' }),
+    exerciseId: text('exercise_id').notNull(),
+    position: integer('position').notNull(),
+    notes: text('notes').notNull().default(''),
+    /** Exercises sharing a superset id are done back to back; rest starts after the last one. */
+    superset: integer('superset'),
+    /** Overrides the default rest for this exercise. */
+    restSeconds: integer('rest_seconds'),
+  },
+  (t) => [index('we_workout').on(t.workoutId), index('we_exercise').on(t.exerciseId)],
+);
 
 export const SET_KINDS = ['normal', 'warmup', 'drop', 'failure'] as const;
 export type SetKind = (typeof SET_KINDS)[number];
 
-export const sets = sqliteTable('sets', {
-  id: id(),
-  workoutExerciseId: integer('workout_exercise_id')
-    .notNull()
-    .references(() => workoutExercises.id, { onDelete: 'cascade' }),
-  position: integer('position').notNull(),
-  kind: text('kind', { enum: SET_KINDS }).notNull().default('normal'),
-  /** Always kilograms; converted for display. */
-  weight: real('weight'),
-  reps: integer('reps'),
-  done: integer('done', { mode: 'boolean' }).notNull().default(false),
-}, (t) => [index('sets_workout_exercise_idx').on(t.workoutExerciseId)]);
+export const sets = sqliteTable(
+  'sets',
+  {
+    id: id(),
+    workoutExerciseId: integer('workout_exercise_id')
+      .notNull()
+      .references(() => workoutExercises.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    kind: text('kind', { enum: SET_KINDS }).notNull().default('normal'),
+    /** Kilograms; converted for display. */
+    weight: real('weight'),
+    reps: integer('reps'),
+    rpe: real('rpe'),
+    /** Rep goal from the routine, shown as a placeholder. */
+    targetReps: integer('target_reps'),
+    done: integer('done', { mode: 'boolean' }).notNull().default(false),
+    completedAt: time('completed_at'),
+  },
+  (t) => [index('sets_we').on(t.workoutExerciseId)],
+);
 
 export const routines = sqliteTable('routines', {
   id: id(),
   name: text('name').notNull(),
-  createdAt: timestamp('created_at').notNull(),
+  notes: text('notes').notNull().default(''),
+  /** Groups routines that belong to one program. */
+  folder: text('folder'),
+  position: integer('position').notNull().default(0),
+  createdAt: time('created_at').notNull(),
 });
 
-export const routineExercises = sqliteTable('routine_exercises', {
-  id: id(),
-  routineId: integer('routine_id')
-    .notNull()
-    .references(() => routines.id, { onDelete: 'cascade' }),
-  exerciseId: text('exercise_id').notNull(),
-  position: integer('position').notNull(),
-  setCount: integer('set_count').notNull(),
-}, (t) => [index('routine_exercises_routine_idx').on(t.routineId)]);
+export const routineExercises = sqliteTable(
+  'routine_exercises',
+  {
+    id: id(),
+    routineId: integer('routine_id')
+      .notNull()
+      .references(() => routines.id, { onDelete: 'cascade' }),
+    exerciseId: text('exercise_id').notNull(),
+    position: integer('position').notNull(),
+    sets: integer('sets').notNull(),
+    reps: integer('reps'),
+    restSeconds: integer('rest_seconds'),
+    superset: integer('superset'),
+  },
+  (t) => [index('re_routine').on(t.routineId)],
+);
 
 export const customExercises = sqliteTable('custom_exercises', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
+  muscle: text('muscle'),
+  equipment: text('equipment'),
 });
 
-export const settings = sqliteTable('settings', {
+export const kv = sqliteTable('kv', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
 });

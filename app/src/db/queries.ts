@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, isNotNull, isNull, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, type SQL, sql } from 'drizzle-orm';
 
 import { db } from './index';
-import { customExercises, routines, sets, settings, workoutExercises, workouts } from './schema';
+import { routines, sets, workoutExercises, workouts } from './schema';
 
 const findWorkout = (where: SQL) =>
   db.query.workouts.findFirst({
@@ -14,23 +14,22 @@ const findWorkout = (where: SQL) =>
     },
   });
 
-/** null when none exists, so callers can tell "loading" (undefined) from "missing". */
+/** null when missing, so callers can tell loading (undefined) from absent. */
 export const getActiveWorkout = async () => (await findWorkout(isNull(workouts.endedAt))) ?? null;
-
 export const getWorkout = async (id: number) => (await findWorkout(eq(workouts.id, id))) ?? null;
 
 export type Workout = NonNullable<Awaited<ReturnType<typeof getWorkout>>>;
 export type WorkoutExercise = Workout['exercises'][number];
 export type WorkoutSet = WorkoutExercise['sets'][number];
 
-export const listWorkouts = () =>
+export const listWorkouts = (limit = 1000) =>
   db
     .select({
       id: workouts.id,
       name: workouts.name,
       startedAt: workouts.startedAt,
       endedAt: workouts.endedAt,
-      setCount: sql<number>`count(${sets.id})`,
+      sets: sql<number>`count(${sets.id})`,
       volume: sql<number>`coalesce(sum(case when ${sets.kind} != 'warmup' then ${sets.weight} * ${sets.reps} end), 0)`,
       exerciseIds: sql<string | null>`group_concat(distinct ${workoutExercises.exerciseId})`,
     })
@@ -39,18 +38,21 @@ export const listWorkouts = () =>
     .leftJoin(sets, eq(sets.workoutExerciseId, workoutExercises.id))
     .where(isNotNull(workouts.endedAt))
     .groupBy(workouts.id)
-    .orderBy(desc(workouts.startedAt));
+    .orderBy(desc(workouts.startedAt))
+    .limit(limit);
 
 export type WorkoutSummary = Awaited<ReturnType<typeof listWorkouts>>[number];
 
-/** Every completed set of an exercise, newest workout first. */
+/** Completed sets of one exercise, newest first. */
 export const getExerciseSets = (exerciseId: string) =>
   db
     .select({
+      setId: sets.id,
       workoutId: workouts.id,
-      startedAt: workouts.startedAt,
+      date: workouts.startedAt,
       weight: sets.weight,
       reps: sets.reps,
+      rpe: sets.rpe,
       kind: sets.kind,
     })
     .from(sets)
@@ -61,8 +63,8 @@ export const getExerciseSets = (exerciseId: string) =>
 
 export type ExerciseSet = Awaited<ReturnType<typeof getExerciseSets>>[number];
 
-/** Completed sets from the most recent finished workout that included the exercise. */
-export async function getLastSets(exerciseId: string) {
+/** Completed sets from the latest finished workout with this exercise. */
+export async function getLastSession(exerciseId: string) {
   const [latest] = await db
     .select({ id: workoutExercises.id })
     .from(workoutExercises)
@@ -72,7 +74,7 @@ export async function getLastSets(exerciseId: string) {
     .limit(1);
   if (!latest) return [];
   return db
-    .select({ weight: sets.weight, reps: sets.reps, kind: sets.kind })
+    .select({ weight: sets.weight, reps: sets.reps, kind: sets.kind, targetReps: sets.targetReps })
     .from(sets)
     .where(and(eq(sets.workoutExerciseId, latest.id), eq(sets.done, true)))
     .orderBy(asc(sets.position));
@@ -80,26 +82,74 @@ export async function getLastSets(exerciseId: string) {
 
 export const listRoutines = () =>
   db.query.routines.findMany({
-    orderBy: [asc(routines.createdAt)],
-    with: { exercises: { orderBy: (t, { asc: up }) => [up(t.position)] } },
+    orderBy: [asc(routines.position), asc(routines.createdAt)],
+    with: { exercises: { orderBy: (t, o) => [o.asc(t.position)] } },
   });
 
 export type Routine = Awaited<ReturnType<typeof listRoutines>>[number];
 
-export const listCustomExercises = () => db.select().from(customExercises).orderBy(asc(customExercises.name));
+export const getRoutine = async (id: number) =>
+  (await db.query.routines.findFirst({
+    where: eq(routines.id, id),
+    with: { exercises: { orderBy: (t, o) => [o.asc(t.position)] } },
+  })) ?? null;
 
-export type Unit = 'kg' | 'lb';
-export interface Settings {
-  unit: Unit;
-  restSeconds: number;
+/** Every completed working set since `since`, for stats. */
+export const getSetsSince = (since: Date) =>
+  db
+    .select({
+      workoutId: workouts.id,
+      date: workouts.startedAt,
+      exerciseId: workoutExercises.exerciseId,
+      weight: sets.weight,
+      reps: sets.reps,
+      kind: sets.kind,
+    })
+    .from(sets)
+    .innerJoin(workoutExercises, eq(sets.workoutExerciseId, workoutExercises.id))
+    .innerJoin(workouts, eq(workoutExercises.workoutId, workouts.id))
+    .where(and(isNotNull(workouts.endedAt), eq(sets.done, true), gte(workouts.startedAt, since)));
+
+/** Best estimated 1RM for an exercise across finished workouts and the given one, excluding one set. */
+export async function bestOneRepMax(exerciseId: string, workoutId: number, excludeSetId: number) {
+  const [row] = await db
+    .select({
+      best: sql<number | null>`max(case when ${sets.reps} <= 1 then ${sets.weight} else ${sets.weight} * (1 + ${sets.reps} / 30.0) end)`,
+    })
+    .from(sets)
+    .innerJoin(workoutExercises, eq(sets.workoutExerciseId, workoutExercises.id))
+    .innerJoin(workouts, eq(workoutExercises.workoutId, workouts.id))
+    .where(
+      and(
+        eq(workoutExercises.exerciseId, exerciseId),
+        eq(sets.done, true),
+        sql`${sets.kind} != 'warmup'`,
+        sql`${sets.id} != ${excludeSetId}`,
+        sql`(${workouts.endedAt} is not null or ${workouts.id} = ${workoutId})`,
+      ),
+    );
+  return row?.best ?? 0;
 }
-export const DEFAULT_SETTINGS: Settings = { unit: 'kg', restSeconds: 90 };
 
-export async function getSettings(): Promise<Settings> {
-  const rows = await db.select().from(settings);
-  const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-  return {
-    unit: map.unit === 'lb' ? 'lb' : DEFAULT_SETTINGS.unit,
-    restSeconds: map.restSeconds ? Number(map.restSeconds) : DEFAULT_SETTINGS.restSeconds,
-  };
+/** Exercises used most recently, for the picker. */
+export async function getRecentExerciseIds(limit = 8) {
+  const rows = await db
+    .select({ exerciseId: workoutExercises.exerciseId, last: sql<number>`max(${workouts.startedAt})` })
+    .from(workoutExercises)
+    .innerJoin(workouts, eq(workoutExercises.workoutId, workouts.id))
+    .groupBy(workoutExercises.exerciseId)
+    .orderBy(sql`2 desc`)
+    .limit(limit);
+  return rows.map((r) => r.exerciseId);
+}
+
+/** The routine behind the most recent finished workout, to suggest what's next. */
+export async function getLastRoutineId() {
+  const [row] = await db
+    .select({ id: workouts.routineId })
+    .from(workouts)
+    .where(isNotNull(workouts.endedAt))
+    .orderBy(desc(workouts.startedAt))
+    .limit(1);
+  return row?.id ?? null;
 }

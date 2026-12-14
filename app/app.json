@@ -2,7 +2,7 @@
   "expo": {
     "name": "RepLog",
     "slug": "replog",
-    "version": "2.0.0",
+    "version": "3.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "replog",
@@ -43,7 +43,17 @@
       ],
       "expo-sqlite",
       "expo-sharing",
-      "expo-notifications"
+      "expo-notifications",
+      "@react-native-community/datetimepicker",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "RepLog reads your body weight to chart it alongside your training.",
+          "NSHealthUpdateUsageDescription": "RepLog saves your strength workouts and body weight entries to Apple Health.",
+          "background": false
+        }
+      ],
+      "expo-widgets"
     ],
     "experiments": {
       "typedRoutes": true,

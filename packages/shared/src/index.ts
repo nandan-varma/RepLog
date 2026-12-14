@@ -1,45 +1,12 @@
 import { z } from 'zod';
 
-export type ExerciseCategory =
-  | 'strength'
-  | 'cardio'
-  | 'stretching'
-  | 'plyometrics'
-  | 'powerlifting'
-  | 'strongman'
-  | 'olympic weightlifting';
-
-export type ExerciseLevel = 'beginner' | 'intermediate' | 'expert';
-export type ExerciseForce = 'pull' | 'push' | 'static';
-export type ExerciseMechanic = 'compound' | 'isolation';
-
-export const MUSCLE_OPTIONS = [
-  'abdominals',
-  'abductors',
-  'adductors',
-  'biceps',
-  'calves',
-  'chest',
-  'forearms',
-  'glutes',
-  'hamstrings',
-  'lats',
-  'lower back',
-  'middle back',
-  'neck',
-  'quadriceps',
-  'shoulders',
-  'traps',
-  'triceps',
-];
-
 export interface Exercise {
   id: string;
   name: string;
-  category: ExerciseCategory;
-  level: ExerciseLevel;
-  force: ExerciseForce | null;
-  mechanic: ExerciseMechanic | null;
+  category: string;
+  level: string;
+  force: string | null;
+  mechanic: string | null;
   equipment: string | null;
   primaryMuscles: string[];
   secondaryMuscles: string[];
@@ -47,17 +14,148 @@ export interface Exercise {
   images: string[];
 }
 
-export const tipRequestSchema = z.object({
-  exerciseName: z.string(),
-  kind: z.enum(['form', 'substitute']),
+const exerciseId = z.string().describe('Exercise id from search_exercises');
+const weight = z.number().nullable().describe("Weight in the user's unit; null for bodyweight");
+const planItem = z.object({
+  exerciseId,
+  sets: z.number().int().min(1).max(12),
+  reps: z.number().int().min(1).max(100).optional().describe('Rep target per set'),
+  restSeconds: z.number().int().min(0).max(600).optional(),
 });
-export type TipRequest = z.infer<typeof tipRequestSchema>;
 
-export const coachRequestSchema = z.object({
-  message: z.string(),
-  context: z.string(),
+/**
+ * Everything the coach can do. The tools run on the phone against the local database,
+ * so workout data only leaves the device as tool results the model asked for.
+ */
+export const agentTools = {
+  get_overview: {
+    description: "The user's profile, settings, current workout, routines and last 10 workouts. Call this first when you need context.",
+    inputSchema: z.object({}),
+  },
+  search_exercises: {
+    description: 'Find exercises by name, muscle or equipment. Use the returned ids in other tools.',
+    inputSchema: z.object({
+      query: z.string(),
+      muscle: z.string().optional(),
+      equipment: z.string().optional(),
+      limit: z.number().int().min(1).max(30).default(8),
+    }),
+  },
+  get_exercise_history: {
+    description: 'Past sessions, personal records and estimated one-rep max for one exercise.',
+    inputSchema: z.object({ exerciseId }),
+  },
+  list_workouts: {
+    description: 'Finished workouts, newest first, with every set.',
+    inputSchema: z.object({ limit: z.number().int().min(1).max(30).default(10) }),
+  },
+  get_stats: {
+    description: 'Consistency streak, workouts this week, weekly volume and sets per muscle over the last 30 days.',
+    inputSchema: z.object({}),
+  },
+  list_programs: {
+    description: 'Built-in training programs the user can install as routines.',
+    inputSchema: z.object({}),
+  },
+  install_program: {
+    description: 'Add a built-in program to the user’s routines.',
+    inputSchema: z.object({ programId: z.string() }),
+  },
+  create_routine: {
+    description: 'Create a reusable workout template.',
+    inputSchema: z.object({ name: z.string(), folder: z.string().optional(), exercises: z.array(planItem).min(1) }),
+  },
+  update_routine: {
+    description: 'Rename a routine or replace its exercises.',
+    inputSchema: z.object({ routineId: z.number().int(), name: z.string().optional(), exercises: z.array(planItem).optional() }),
+  },
+  delete_routine: {
+    description: 'Delete a routine. The user is asked to confirm.',
+    inputSchema: z.object({ routineId: z.number().int() }),
+  },
+  start_workout: {
+    description: 'Start a workout from a routine, or an empty or custom one. Fails if one is already running.',
+    inputSchema: z.object({
+      routineId: z.number().int().optional(),
+      name: z.string().optional(),
+      exercises: z.array(planItem).optional(),
+    }),
+  },
+  add_exercises: {
+    description: 'Add exercises to the current workout.',
+    inputSchema: z.object({ exercises: z.array(planItem).min(1) }),
+  },
+  log_sets: {
+    description: 'Record completed sets in the current workout (starting one if needed). Use for "I did 3x8 at 60".',
+    inputSchema: z.object({
+      exerciseId,
+      sets: z.array(z.object({ weight, reps: z.number().int().min(0), rpe: z.number().min(1).max(10).optional() })).min(1),
+    }),
+  },
+  finish_workout: {
+    description: 'Finish and save the current workout.',
+    inputSchema: z.object({}),
+  },
+  discard_workout: {
+    description: 'Throw away the current workout. The user is asked to confirm.',
+    inputSchema: z.object({}),
+  },
+  edit_workout: {
+    description: 'Rename a finished workout, change its notes or move its date.',
+    inputSchema: z.object({
+      workoutId: z.number().int(),
+      name: z.string().optional(),
+      notes: z.string().optional(),
+      date: z.string().optional().describe('ISO date-time of the start'),
+    }),
+  },
+  delete_workout: {
+    description: 'Delete a finished workout. The user is asked to confirm.',
+    inputSchema: z.object({ workoutId: z.number().int() }),
+  },
+  update_settings: {
+    description: 'Change preferences.',
+    inputSchema: z.object({
+      name: z.string().optional(),
+      unit: z.enum(['kg', 'lb']).optional(),
+      restSeconds: z.number().int().min(0).max(600).optional(),
+      theme: z.enum(['system', 'light', 'dark']).optional(),
+      accent: z.enum(['ember', 'ocean', 'mint', 'violet', 'rose', 'sun', 'mono']).optional(),
+      goal: z.enum(['strength', 'muscle', 'fitness']).optional(),
+    }),
+  },
+  create_exercise: {
+    description: 'Create a custom exercise when the library has no match.',
+    inputSchema: z.object({ name: z.string(), muscle: z.string().optional(), equipment: z.string().optional() }),
+  },
+  get_body_weight: {
+    description: 'Recent body weight entries from Apple Health.',
+    inputSchema: z.object({}),
+  },
+  log_body_weight: {
+    description: 'Save a body weight entry to Apple Health.',
+    inputSchema: z.object({ weight: z.number().positive().describe("In the user's unit") }),
+  },
+  open_screen: {
+    description: 'Show a screen in the app.',
+    inputSchema: z.object({
+      screen: z.enum(['train', 'progress', 'exercises', 'workout', 'settings', 'programs', 'exercise', 'routine', 'history']),
+      id: z.string().optional().describe('Exercise, routine or workout id for detail screens'),
+    }),
+  },
+} as const;
+
+export type AgentToolName = keyof typeof agentTools;
+export type AgentToolInput<N extends AgentToolName> = z.infer<(typeof agentTools)[N]['inputSchema']>;
+
+export const chatRequestSchema = z.object({
+  messages: z.array(z.unknown()),
+  context: z.string().max(2000),
 });
-export type CoachRequest = z.infer<typeof coachRequestSchema>;
 
-export const textReplySchema = z.object({ text: z.string() });
-export type TextReply = z.infer<typeof textReplySchema>;
+export const AGENT_INSTRUCTIONS = `You are RepLog's coach: a friendly, expert strength coach who can operate the app.
+- Act, don't describe: when the user asks for something the tools can do, do it, then confirm in one short line.
+- Look things up with tools instead of guessing; use search_exercises to get ids before creating routines or logging.
+- Weights in tools are always in the user's unit.
+- Keep replies short (under 120 words), plain text, no markdown headings. Use bullet lists only for plans.
+- Give evidence-based training advice; for pain or injury suggest seeing a professional.`;

@@ -1,0 +1,202 @@
+import { router } from 'expo-router';
+import { Menu } from 'heroui-native';
+import { useState } from 'react';
+import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+
+import { addSet, addWarmups, removeExercise, toggleSuperset, updateExercise } from '@/db/actions';
+import { getLastSession, type WorkoutExercise, type WorkoutSet } from '@/db/queries';
+import { useLive } from '@/db/live';
+import { useCatalog } from '@/lib/catalog';
+import { capitalize, formatRest } from '@/lib/format';
+import { haptic } from '@/lib/haptics';
+import { enter, layout } from '@/lib/motion';
+import type { Unit } from '@/lib/settings';
+import { formatWeight } from '@/lib/units';
+
+import { ExerciseThumb } from './exercise-thumb';
+import { Glyph } from './glyph';
+import { SetRow } from './set-row';
+
+const REST_CHOICES = [0, 60, 90, 120, 180, 240];
+
+interface Props {
+  exercise: WorkoutExercise;
+  live: boolean;
+  unit: Unit;
+  inSuperset: 'first' | 'middle' | 'last' | null;
+  onPr?: (exerciseId: string, set: WorkoutSet) => void;
+}
+
+export function ExerciseBlock({ exercise, live, unit, inSuperset, onPr }: Props) {
+  const info = useCatalog().get(exercise.exerciseId);
+  const last = useLive(() => (live ? getLastSession(exercise.exerciseId) : Promise.resolve([])), [exercise.exerciseId, live]);
+  const [editingNote, setEditingNote] = useState(false);
+  const [note, setNote] = useState(exercise.notes);
+
+  const working = (last ?? []).filter((s) => s.kind !== 'warmup');
+  const firstWork = exercise.sets.find((s) => s.kind !== 'warmup');
+  const gain = firstWork?.weight && working[0]?.weight ? firstWork.weight - working[0].weight : 0;
+  let n = 0;
+  const numbers = exercise.sets.map((s) => (s.kind === 'warmup' ? 0 : ++n));
+  let w = 0;
+  const previousFor = (s: WorkoutSet) => (s.kind === 'warmup' ? undefined : working[w++]);
+
+  const remove = () => {
+    const logged = exercise.sets.some((s) => s.done);
+    if (!logged) return removeExercise(exercise.id);
+    Alert.alert(`Remove ${info.name}?`, 'Its logged sets will be deleted.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => removeExercise(exercise.id) },
+    ]);
+  };
+
+  const run = (fn: () => Promise<unknown>) => () =>
+    fn().catch((e: Error) => {
+      haptic.error();
+      Alert.alert(e.message);
+    });
+
+  return (
+    <Animated.View entering={enter} layout={layout} className="flex-row">
+      {inSuperset ? (
+        <View className={`mr-2 w-1 rounded-full bg-accent ${inSuperset === 'first' ? 'mt-4' : ''} ${inSuperset === 'last' ? 'mb-4' : ''}`} />
+      ) : null}
+      <View className="min-w-0 flex-1 gap-2 rounded-3xl bg-surface p-3">
+        <View className="flex-row items-center gap-3">
+          <Pressable onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exerciseId } })}>
+            <ExerciseThumb exercise={info} size={44} />
+          </Pressable>
+          <Pressable className="min-w-0 flex-1" onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exerciseId } })}>
+            <Text className="text-base font-semibold text-foreground" numberOfLines={2}>
+              {info.name}
+            </Text>
+            <View className="flex-row items-center gap-1.5">
+              {inSuperset === 'first' ? <Text className="text-xs font-semibold text-accent">SUPERSET ·</Text> : null}
+              <Text className="shrink text-xs text-muted" numberOfLines={1}>
+                {capitalize(info.primaryMuscles[0] ?? 'Custom')}
+                {exercise.restSeconds != null ? ` · Rest ${formatRest(exercise.restSeconds)}` : ''}
+              </Text>
+              {live && gain > 0 ? (
+                <View className="flex-row items-center gap-0.5 rounded-full bg-success/15 px-1.5 py-0.5">
+                  <Glyph name="up" size={9} tone="success" weight="bold" />
+                  <Text className="text-[10px] font-bold text-success">{formatWeight(gain, unit)}</Text>
+                </View>
+              ) : null}
+            </View>
+          </Pressable>
+          <Menu>
+            <Menu.Trigger accessibilityLabel="Exercise options" className="h-9 w-9 items-center justify-center rounded-full bg-default">
+              <Glyph name="more" size={16} />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Overlay />
+              <Menu.Content presentation="popover" width={240} placement="bottom" align="end">
+                <Menu.Item onPress={() => setEditingNote(true)}>
+                  <Glyph name="note" size={16} />
+                  <Menu.ItemTitle>{exercise.notes ? 'Edit note' : 'Add note'}</Menu.ItemTitle>
+                </Menu.Item>
+                {live ? (
+                  <Menu.Item onPress={run(() => addWarmups(exercise.id))}>
+                    <Glyph name="warmup" size={16} />
+                    <Menu.ItemTitle>Add warm-up sets</Menu.ItemTitle>
+                  </Menu.Item>
+                ) : null}
+                {firstWork?.weight ? (
+                  <Menu.Item onPress={() => router.push({ pathname: '/plates', params: { kg: String(firstWork.weight) } })}>
+                    <Glyph name="plates" size={16} />
+                    <Menu.ItemTitle>Plate calculator</Menu.ItemTitle>
+                  </Menu.Item>
+                ) : null}
+                <Menu.Item onPress={run(() => toggleSuperset(exercise.id))}>
+                  <Glyph name={exercise.superset != null ? 'unlink' : 'link'} size={16} />
+                  <Menu.ItemTitle>{exercise.superset != null ? 'Remove from superset' : 'Superset with next'}</Menu.ItemTitle>
+                </Menu.Item>
+                <Menu.Item onPress={() => router.push({ pathname: '/picker', params: { mode: 'replace', target: String(exercise.id) } })}>
+                  <Glyph name="swap" size={16} />
+                  <Menu.ItemTitle>Replace exercise</Menu.ItemTitle>
+                </Menu.Item>
+                <Menu.Item onPress={() => router.push({ pathname: '/reorder', params: { workout: String(exercise.workoutId) } })}>
+                  <Glyph name="reorder" size={16} />
+                  <Menu.ItemTitle>Reorder exercises</Menu.ItemTitle>
+                </Menu.Item>
+                {live ? (
+                  <>
+                    <Menu.Label>Rest after this exercise</Menu.Label>
+                    <View className="flex-row flex-wrap gap-1.5 px-2 pb-2">
+                      {[null, ...REST_CHOICES].map((s) => (
+                        <Pressable
+                          key={String(s)}
+                          onPress={() => updateExercise(exercise.id, { restSeconds: s })}
+                          className={`rounded-full px-2.5 py-1.5 ${exercise.restSeconds === s ? 'bg-accent' : 'bg-default'}`}
+                        >
+                          <Text className={`text-xs font-semibold ${exercise.restSeconds === s ? 'text-accent-foreground' : 'text-foreground'}`}>
+                            {s == null ? 'Default' : formatRest(s)}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </>
+                ) : null}
+                <Menu.Item variant="danger" onPress={remove}>
+                  <Glyph name="trash" size={16} tone="danger" />
+                  <Menu.ItemTitle>Remove exercise</Menu.ItemTitle>
+                </Menu.Item>
+              </Menu.Content>
+            </Menu.Portal>
+          </Menu>
+        </View>
+
+        {editingNote || exercise.notes ? (
+          <TextInput
+            value={note}
+            onChangeText={setNote}
+            onEndEditing={() => {
+              updateExercise(exercise.id, { notes: note.trim() });
+              setEditingNote(false);
+            }}
+            autoFocus={editingNote && !exercise.notes}
+            placeholder="Note: seat height, grip, cues…"
+            multiline
+            className="rounded-xl bg-default px-3 py-2 text-sm text-foreground"
+            placeholderTextColorClassName="accent-muted"
+          />
+        ) : null}
+
+        <View className="flex-row items-center gap-2 px-1 pt-1">
+          <Text className="w-9 text-center text-[11px] font-semibold uppercase text-muted">Set</Text>
+          <Text className="flex-[1.3] text-center text-[11px] font-semibold uppercase text-muted">{live ? 'Previous' : ''}</Text>
+          <Text className="flex-1 text-center text-[11px] font-semibold uppercase text-muted">{unit}</Text>
+          <Text className="flex-1 text-center text-[11px] font-semibold uppercase text-muted">Reps</Text>
+          {live ? <View className="w-11 items-center"><Glyph name="check" size={12} tone="muted" /></View> : null}
+        </View>
+
+        <View className="gap-1">
+          {exercise.sets.map((set, i) => (
+            <Animated.View key={`${set.id}:${set.weight}:${set.reps}:${unit}`} entering={enter} layout={layout}>
+              <SetRow
+                set={set}
+                number={numbers[i]}
+                previous={live ? previousFor(set) : undefined}
+                unit={unit}
+                live={live}
+                onPr={(s) => onPr?.(exercise.exerciseId, s)}
+              />
+            </Animated.View>
+          ))}
+        </View>
+
+        <Pressable
+          onPress={() => {
+            haptic.tap();
+            addSet(exercise.id);
+          }}
+          className="h-10 flex-row items-center justify-center gap-1.5 rounded-xl active:bg-default"
+        >
+          <Glyph name="add" size={14} tone="accent" weight="bold" />
+          <Text className="font-semibold text-accent">Add set</Text>
+        </Pressable>
+      </View>
+    </Animated.View>
+  );
+}
