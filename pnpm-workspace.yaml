@@ -41,3 +41,11 @@ overrides:
   "minimatch@11": ">=11.0.8 <12.0.0"
   "cross-spawn@7": ">=7.1.2 <8.0.0"
 
+# css-what 6 via react-native-svg > css-select@5. The fix (css-what 8) is ESM-only and
+# css-select 5 require()s it, so it can't be overridden. All three need attacker-controlled
+# CSS selectors; the app never parses CSS in SVGs. Drop once react-native-svg moves to css-select 7.
+auditConfig:
+  ignoreGhsas:
+    - GHSA-4x64-245j-54h4
+    - GHSA-2xp8-p559-r942
+    - GHSA-9j36-46c5-8qff

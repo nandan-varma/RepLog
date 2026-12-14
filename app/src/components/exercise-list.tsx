@@ -1,156 +1,109 @@
+import { Image as ExpoImage } from 'expo-image';
+import { Chip } from 'heroui-native';
+import { LegendList } from '@legendapp/list/react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
-import { EXERCISE_CATEGORIES, type Exercise, type ExerciseCategory } from 'replog-shared';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { type Exercise, MUSCLE_OPTIONS } from 'replog-shared';
+import { withUniwind } from 'uniwind';
 
-import { ExerciseRow } from '@/components/exercise-row';
-import { ThemedText } from '@/components/themed-text';
-import { searchExercises, type ExerciseFilters } from '@/data/search';
-import { aiSearch } from '@/lib/api';
-import { useTheme } from '@/hooks/use-theme';
+import { exerciseImageUrl, useCatalog } from '@/lib/catalog';
 
-export function ExerciseList({ onSelect }: { onSelect: (exercise: Exercise) => void }) {
-  const theme = useTheme();
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<ExerciseCategory | null>(null);
-  const [aiFilters, setAiFilters] = useState<ExerciseFilters | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
+import { Icon } from './icon';
 
-  const results = useMemo(
-    () => (aiFilters ? searchExercises('', aiFilters) : searchExercises(query, category ? { category } : undefined)),
-    [query, category, aiFilters],
-  );
+const Image = withUniwind(ExpoImage);
 
-  async function handleAskAI() {
-    if (!query.trim()) return;
-    setAiLoading(true);
-    try {
-      const filters = await aiSearch(query);
-      setAiFilters({
-        category: filters.category as ExerciseCategory | undefined,
-        equipment: filters.equipment ?? undefined,
-        muscle: filters.muscle ?? undefined,
-        level: filters.level as ExerciseFilters['level'],
-      });
-      setCategory(null);
-    } catch {
-      // AI search is an enhancement - local text search below still works.
-    } finally {
-      setAiLoading(false);
-    }
-  }
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-  function handleChangeQuery(text: string) {
-    setQuery(text);
-    setAiFilters(null);
-  }
+interface ExerciseListProps {
+  query: string;
+  selected?: string[];
+  onPress: (exercise: Exercise) => void;
+  /** Shown when the search has text, to add it as a custom exercise. */
+  onCreate?: (name: string) => void;
+  bottomInset?: number;
+}
+
+export function ExerciseList({ query, selected, onPress, onCreate, bottomInset = 0 }: ExerciseListProps) {
+  const { search } = useCatalog();
+  const [muscle, setMuscle] = useState<string | null>(null);
+  const results = useMemo(() => search(query, muscle), [search, query, muscle]);
+  const canCreate = onCreate && query.trim() && !results.some((e) => e.name.toLowerCase() === query.trim().toLowerCase());
 
   return (
-    <View style={styles.container}>
-      <View style={styles.searchRow}>
-        <TextInput
-          value={query}
-          onChangeText={handleChangeQuery}
-          placeholder="Search exercises, or ask AI"
-          placeholderTextColor={theme.muted}
-          style={[styles.input, { borderColor: theme.border, color: theme.text }]}
-          selectionColor={theme.text}
-          cursorColor={theme.text}
-          autoCorrect={false}
-          onSubmitEditing={handleAskAI}
-        />
-        <TouchableOpacity
-          onPress={handleAskAI}
-          disabled={aiLoading || !query.trim()}
-          style={[styles.askButton, { borderColor: theme.border, opacity: query.trim() ? 1 : 0.4 }]}
-        >
-          {aiLoading ? <ActivityIndicator color={theme.text} /> : <ThemedText type="small">Ask AI</ThemedText>}
-        </TouchableOpacity>
-      </View>
-      {aiFilters && (
-        <TouchableOpacity onPress={() => setAiFilters(null)} style={styles.aiBanner}>
-          <ThemedText type="small" themeColor="muted">
-            AI filters applied · tap to clear
-          </ThemedText>
-        </TouchableOpacity>
+    <LegendList
+      data={results}
+      keyExtractor={(e) => e.id}
+      estimatedItemSize={68}
+      recycleItems
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardDismissMode="on-drag"
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ paddingBottom: bottomInset }}
+      ListHeaderComponent={
+        <View className="gap-2 pb-2">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 px-4 py-2">
+            {MUSCLE_OPTIONS.map((m) => (
+              <Chip
+                key={m}
+                size="md"
+                variant={muscle === m ? 'primary' : 'secondary'}
+                color={muscle === m ? 'accent' : 'default'}
+                onPress={() => setMuscle(muscle === m ? null : m)}
+              >
+                <Chip.Label>{capitalize(m)}</Chip.Label>
+              </Chip>
+            ))}
+          </ScrollView>
+          {canCreate ? (
+            <Pressable onPress={() => onCreate(query.trim())} className="mx-4 flex-row items-center gap-3 rounded-2xl bg-surface p-3">
+              <View className="h-11 w-11 items-center justify-center rounded-xl bg-accent/15">
+                <Icon ios="plus" android="add" />
+              </View>
+              <Text className="flex-1 text-base text-foreground">
+                Create “<Text className="font-semibold">{query.trim()}</Text>”
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      }
+      ListEmptyComponent={
+        canCreate ? null : <Text className="p-8 text-center text-muted">No exercises match.</Text>
+      }
+      renderItem={({ item }) => (
+        <ExerciseRow exercise={item} selected={selected?.includes(item.id)} onPress={() => onPress(item)} />
       )}
-      <FlatList
-        horizontal
-        data={EXERCISE_CATEGORIES}
-        keyExtractor={(c) => c}
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipRow}
-        contentContainerStyle={{ gap: 8 }}
-        renderItem={({ item }) => {
-          const active = category === item;
-          return (
-            <TouchableOpacity
-              onPress={() => {
-                setCategory(active ? null : item);
-                setAiFilters(null);
-              }}
-              style={[
-                styles.chip,
-                { borderColor: theme.border, backgroundColor: active ? theme.text : theme.background },
-              ]}
-            >
-              <ThemedText type="small" style={{ color: active ? theme.background : theme.text }}>
-                {item}
-              </ThemedText>
-            </TouchableOpacity>
-          );
-        }}
-      />
-      <FlatList
-        data={results}
-        keyExtractor={(e) => e.id}
-        renderItem={({ item }) => <ExerciseRow exercise={item} onPress={() => onSelect(item)} />}
-        ListEmptyComponent={
-          <ThemedText type="small" themeColor="muted" style={styles.empty}>
-            No exercises match.
-          </ThemedText>
-        }
-      />
-    </View>
+    />
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: 16,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 8,
-  },
-  input: {
-    flex: 1,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-  },
-  askButton: {
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  aiBanner: {
-    marginTop: 8,
-  },
-  chipRow: {
-    flexGrow: 0,
-    marginVertical: 12,
-  },
-  chip: {
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  empty: {
-    textAlign: 'center',
-    marginTop: 32,
-  },
-});
+function ExerciseRow({ exercise, selected, onPress }: { exercise: Exercise; selected?: boolean; onPress: () => void }) {
+  const detail = [exercise.primaryMuscles[0], exercise.equipment].filter(Boolean).map((s) => capitalize(s!)).join(' · ');
+  return (
+    <Pressable onPress={onPress} className="flex-row items-center gap-3 px-4 py-2 active:opacity-70">
+      {exercise.images[0] ? (
+        <Image
+          source={exerciseImageUrl(exercise.images[0])}
+          className="h-13 w-13 rounded-xl bg-default"
+          contentFit="cover"
+          transition={150}
+          recyclingKey={exercise.id}
+        />
+      ) : (
+        <View className="h-13 w-13 items-center justify-center rounded-xl bg-default">
+          <Icon ios="figure.strengthtraining.traditional" android="fitness_center" />
+        </View>
+      )}
+      <View className="flex-1">
+        <Text className="text-base font-medium text-foreground" numberOfLines={1}>
+          {exercise.name}
+        </Text>
+        {detail ? <Text className="text-sm text-muted">{detail}</Text> : null}
+      </View>
+      {selected !== undefined ? (
+        <View className={`h-7 w-7 items-center justify-center rounded-full ${selected ? 'bg-accent' : 'border border-border'}`}>
+          {selected ? <Icon ios="checkmark" android="check" size={14} color="white" /> : null}
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}

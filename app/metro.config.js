@@ -1,8 +1,12 @@
 const { getDefaultConfig } = require('expo/metro-config');
+const { withUniwindConfig } = require('uniwind/metro');
 
 const config = getDefaultConfig(__dirname);
 
-// expo-sqlite's web build loads its SQLite WebAssembly file as an asset.
-config.resolver.assetExts.push('wasm');
+// Drizzle migrations are imported as .sql strings.
+config.resolver.sourceExts.push('sql');
 
-module.exports = config;
+module.exports = withUniwindConfig(config, {
+  cssEntryFile: './src/global.css',
+  dtsFile: './src/uniwind-types.d.ts',
+});

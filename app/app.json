@@ -2,7 +2,7 @@
   "expo": {
     "name": "RepLog",
     "slug": "replog",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "replog",
@@ -35,14 +35,15 @@
         {
           "backgroundColor": "#ffffff",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 76,
+          "dark": {
+            "backgroundColor": "#000000"
+          }
         }
       ],
-      "expo-font",
-      "expo-image",
-      "expo-sharing",
       "expo-sqlite",
-      "expo-status-bar"
+      "expo-sharing",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,
