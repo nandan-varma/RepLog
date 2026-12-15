@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "replog-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "routes": [{ "pattern": "replog.nandan.fyi", "custom_domain": true }],
+  "vars": { "AI_LARGE_MODEL": "gpt-5.6-terra" },
+  // Secret (never committed): OPENAI_API_KEY. Set with `wrangler secret put OPENAI_API_KEY`; locally in .dev.vars.
+  "ratelimits": [
+    {
+      "name": "CHAT_LIMITER",
+      "namespace_id": "4201",
+      "simple": { "limit": 20, "period": 60 }
+    }
+  ]
+}

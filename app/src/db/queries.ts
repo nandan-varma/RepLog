@@ -53,6 +53,7 @@ export const getExerciseSets = (exerciseId: string) =>
       date: workouts.startedAt,
       weight: sets.weight,
       reps: sets.reps,
+      seconds: sets.seconds,
       rpe: sets.rpe,
       kind: sets.kind,
     })
@@ -75,7 +76,7 @@ export async function getLastSession(exerciseId: string) {
     .limit(1);
   if (!latest) return [];
   return db
-    .select({ weight: sets.weight, reps: sets.reps, kind: sets.kind, targetReps: sets.targetReps })
+    .select({ weight: sets.weight, reps: sets.reps, seconds: sets.seconds, kind: sets.kind, targetReps: sets.targetReps })
     .from(sets)
     .where(and(eq(sets.workoutExerciseId, latest.id), eq(sets.done, true)))
     .orderBy(asc(sets.position));

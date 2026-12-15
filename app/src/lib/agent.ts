@@ -24,6 +24,7 @@ import { formatDay, formatDuration } from '@/lib/format';
 import { getBodyWeights, saveBodyWeight } from '@/lib/health';
 import { getSettings, updateSettings } from '@/lib/settings';
 import { computeStats } from '@/lib/stats';
+import { formatSeconds } from '@/lib/measure';
 import { formatSet, fromDisplay, oneRepMax, toDisplay } from '@/lib/units';
 
 const confirm = (title: string, message?: string) =>
@@ -76,7 +77,7 @@ export async function runTool(name: string, rawInput: unknown, catalog: Catalog)
     if (catalog.get(id).name === 'Unknown exercise') throw new Error(`No exercise with id ${id}; use search_exercises.`);
     return id;
   };
-  type Plan = { exerciseId: string; sets: number; reps?: number; restSeconds?: number }[];
+  type Plan = { exerciseId: string; sets: number; reps?: number; seconds?: number; restSeconds?: number }[];
   const plan = (items: Plan) =>
     items.map((e) => ({ ...e, exerciseId: exerciseId(e.exerciseId) }));
   const describe = async (id: number) => {
@@ -91,7 +92,7 @@ export async function runTool(name: string, rawInput: unknown, catalog: Catalog)
       exercises: w.exercises.map((e) => ({
         exerciseId: e.exerciseId,
         name: catalog.get(e.exerciseId).name,
-        sets: e.sets.map((x) => `${x.kind === 'warmup' ? 'W ' : ''}${formatSet(x.weight, x.reps, s.unit)}${x.done ? '' : ' (planned)'}`),
+        sets: e.sets.map((x) => `${x.kind === 'warmup' ? 'W ' : ''}${formatSet(x.weight, x.reps, s.unit, x.seconds)}${x.done ? '' : ' (planned)'}`),
       })),
     };
   };
@@ -111,7 +112,7 @@ export async function runTool(name: string, rawInput: unknown, catalog: Catalog)
           id: r.id,
           name: r.name,
           program: r.folder ?? undefined,
-          exercises: r.exercises.map((e) => `${catalog.get(e.exerciseId).name} ${e.sets}×${e.reps ?? '?'}`),
+          exercises: r.exercises.map((e) => `${catalog.get(e.exerciseId).name} ${e.sets}×${e.seconds != null ? formatSeconds(e.seconds) : (e.reps ?? '?')}`),
         })),
         recentWorkouts: recent.map((r) => ({ id: r.id, name: r.name, date: formatDay(r.startedAt), sets: r.sets })),
       };
@@ -126,7 +127,7 @@ export async function runTool(name: string, rawInput: unknown, catalog: Catalog)
       const sessions = new Map<number, string[]>();
       let best = 0;
       for (const r of rows) {
-        sessions.set(r.workoutId, [...(sessions.get(r.workoutId) ?? []), formatSet(r.weight, r.reps, s.unit)]);
+        sessions.set(r.workoutId, [...(sessions.get(r.workoutId) ?? []), formatSet(r.weight, r.reps, s.unit, r.seconds)]);
         if (r.kind !== 'warmup' && r.weight && r.reps) best = Math.max(best, oneRepMax(r.weight, r.reps));
       }
       return {
@@ -150,7 +151,7 @@ export async function runTool(name: string, rawInput: unknown, catalog: Catalog)
       };
     }
     case 'list_programs':
-      return PROGRAMS.map((p) => ({ id: p.id, name: p.name, summary: p.summary, schedule: p.schedule, days: p.days.map((d) => d.name) }));
+      return PROGRAMS.map((p) => ({ id: p.id, name: p.name, summary: p.summary, schedule: p.schedule, daysPerWeek: p.daysPerWeek, progression: p.progression, days: p.days.map((d) => d.name) }));
     case 'install_program':
       await installProgram(args('install_program').programId);
       return 'Installed. Its routines are on the Train tab.';

@@ -1,8 +1,9 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import { PROGRAMS } from '@/data/programs';
-import { exerciseName } from '@/lib/catalog';
+import { bundledExercises, exerciseName } from '@/lib/catalog';
 import { saveWorkoutToHealth } from '@/lib/health';
+import { isTimed } from '@/lib/measure';
 import { syncRestAlerts } from '@/lib/rest';
 import { ACCENTS, getSettings } from '@/lib/settings';
 import { formatSet, oneRepMax, warmupSets } from '@/lib/units';
@@ -15,11 +16,20 @@ export interface PlanItem {
   exerciseId: string;
   sets?: number;
   reps?: number | null;
+  /** Per-set duration target; for timed exercises, where reps is unused. */
+  seconds?: number | null;
   restSeconds?: number | null;
   superset?: number | null;
 }
 
 const DEFAULT_SETS = 3;
+const DEFAULT_SECONDS = 30;
+
+/** Custom exercises are never timed, so only the bundled catalog needs checking. */
+const timedExercise = (id: string) => {
+  const exercise = bundledExercises.find((e) => e.id === id);
+  return !!exercise && isTimed(exercise);
+};
 
 // ─── Workouts ────────────────────────────────────────────────────────────────
 
@@ -63,7 +73,9 @@ export async function addExercises(workoutId: number, plan: PlanItem[]) {
 
   for (const item of plan) {
     const last = (await getLastSession(item.exerciseId)).filter((s) => s.kind !== 'warmup');
-    const target = item.reps ?? null;
+    const timed = timedExercise(item.exerciseId);
+    const target = timed ? null : (item.reps ?? null);
+    const targetSeconds = timed ? (item.seconds ?? null) : null;
     const progressed = target != null && last.length > 0 && last.every((s) => (s.reps ?? 0) >= target);
     const count = item.sets ?? Math.max(last.length, DEFAULT_SETS);
 
@@ -86,8 +98,10 @@ export async function addExercises(workoutId: number, plan: PlanItem[]) {
           workoutExerciseId: exercise.id,
           position: i,
           weight: weight && progressed ? weight + increment : weight,
-          reps: target ?? previous?.reps ?? null,
+          reps: timed ? null : (target ?? previous?.reps ?? null),
           targetReps: target,
+          seconds: timed ? (targetSeconds ?? previous?.seconds ?? null) : null,
+          targetSeconds,
         };
       }),
     );
@@ -142,7 +156,7 @@ async function nextUp(workoutId: number) {
   const { unit } = await getSettings();
   for (const exercise of workout?.exercises ?? []) {
     const set = exercise.sets.find((s) => !s.done);
-    if (set) return `${await exerciseName(exercise.exerciseId)} · ${formatSet(set.weight, set.reps, unit)}`;
+    if (set) return `${await exerciseName(exercise.exerciseId)} · ${formatSet(set.weight, set.reps, unit, set.seconds)}`;
   }
   return undefined;
 }
@@ -226,12 +240,14 @@ export async function addSet(workoutExerciseId: number) {
     weight: last?.weight ?? null,
     reps: last?.reps ?? null,
     targetReps: last?.targetReps ?? null,
+    seconds: last?.seconds ?? null,
+    targetSeconds: last?.targetSeconds ?? null,
   });
 }
 
 export const updateSet = async (
   id: number,
-  patch: Partial<{ weight: number | null; reps: number | null; rpe: number | null; kind: SetKind }>,
+  patch: Partial<{ weight: number | null; reps: number | null; seconds: number | null; rpe: number | null; kind: SetKind }>,
 ) => {
   await db.update(sets).set(patch).where(eq(sets.id, id));
 };
@@ -272,7 +288,7 @@ export async function completeSet(setId: number, done: boolean) {
   if (!done) return { pr: false };
 
   const pr =
-    set.kind !== 'warmup' && !!set.weight && !!set.reps
+    set.kind !== 'warmup' && !timedExercise(exercise.exerciseId) && !!set.weight && !!set.reps
       ? (async () => {
           const best = await bestOneRepMax(exercise.exerciseId, exercise.workoutId, set.id);
           return best > 0 && oneRepMax(set.weight!, set.reps!) > best + 0.01;
@@ -296,7 +312,7 @@ export async function completeSet(setId: number, done: boolean) {
 }
 
 /** Records already-completed sets (from the coach), adding the exercise if it isn't in the workout yet. */
-export async function logSets(workoutId: number, exerciseId: string, done: { weight: number | null; reps: number; rpe?: number | null }[]) {
+export async function logSets(workoutId: number, exerciseId: string, done: { weight: number | null; reps?: number | null; seconds?: number | null; rpe?: number | null }[]) {
   let [exercise] = await db
     .select()
     .from(workoutExercises)
@@ -315,7 +331,7 @@ export async function logSets(workoutId: number, exerciseId: string, done: { wei
   const open = existing.filter((s) => !s.done);
   let position = (existing.at(-1)?.position ?? -1) + 1;
   for (const entry of done) {
-    const values = { weight: entry.weight, reps: entry.reps, rpe: entry.rpe ?? null, done: true, completedAt: new Date() };
+    const values = { weight: entry.weight, reps: entry.reps ?? null, seconds: entry.seconds ?? null, rpe: entry.rpe ?? null, done: true, completedAt: new Date() };
     const slot = open.shift();
     if (slot) await db.update(sets).set(values).where(eq(sets.id, slot.id));
     else await db.insert(sets).values({ ...values, workoutExerciseId: exercise.id, position: position++ });
@@ -341,6 +357,7 @@ async function writeItems(routineId: number, items: RoutineInput['exercises']) {
       exerciseId: e.exerciseId,
       sets: e.sets,
       reps: e.reps ?? null,
+      seconds: e.seconds ?? null,
       restSeconds: e.restSeconds ?? null,
       superset: e.superset ?? null,
     })),
@@ -382,6 +399,7 @@ export async function routineFromWorkout(workoutId: number) {
       exerciseId: e.exerciseId,
       sets: e.sets.filter((s) => s.kind !== 'warmup').length || 1,
       reps: e.sets.find((s) => s.kind !== 'warmup')?.reps ?? null,
+      seconds: e.sets.find((s) => s.kind !== 'warmup')?.seconds ?? null,
       restSeconds: e.restSeconds,
       superset: e.superset,
     })),
@@ -395,7 +413,15 @@ export async function installProgram(programId: string) {
     await createRoutine({
       name: day.name,
       folder: program.name,
-      exercises: day.exercises.map(([exerciseId, setCount, reps]) => ({ exerciseId, sets: setCount, reps })),
+      notes: day.notes,
+      exercises: day.exercises.map(([exerciseId, setCount, n, options]) => ({
+        exerciseId,
+        sets: setCount,
+        // n is reps, or seconds for timed exercises.
+        ...(timedExercise(exerciseId) ? { seconds: n } : { reps: n }),
+        restSeconds: options?.rest,
+        superset: options?.superset,
+      })),
     });
   }
 }
@@ -407,11 +433,17 @@ export async function addRoutineExercises(routineId: number, exerciseIds: string
     .where(eq(routineExercises.routineId, routineId));
   if (!exerciseIds.length) return;
   await db.insert(routineExercises).values(
-    exerciseIds.map((exerciseId, i) => ({ routineId, exerciseId, position: (max ?? -1) + 1 + i, sets: DEFAULT_SETS, reps: 10 })),
+    exerciseIds.map((exerciseId, i) => ({
+      routineId,
+      exerciseId,
+      position: (max ?? -1) + 1 + i,
+      sets: DEFAULT_SETS,
+      ...(timedExercise(exerciseId) ? { seconds: DEFAULT_SECONDS } : { reps: 10 }),
+    })),
   );
 }
 
-export const updateRoutineExercise = async (id: number, patch: Partial<{ sets: number; reps: number | null; restSeconds: number | null; exerciseId: string }>) => {
+export const updateRoutineExercise = async (id: number, patch: Partial<{ sets: number; reps: number | null; seconds: number | null; restSeconds: number | null; exerciseId: string }>) => {
   await db.update(routineExercises).set(patch).where(eq(routineExercises.id, id));
 };
 

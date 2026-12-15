@@ -3,6 +3,7 @@ import Fuse from 'fuse.js';
 import { createContext, type ReactNode, use, useMemo } from 'react';
 import type { Exercise } from 'replog-shared';
 
+import { nameExercises } from '@/data/exercise-names';
 import raw from '@/data/exercises.json';
 import { db } from '@/db';
 import { useLive } from '@/db/live';
@@ -11,7 +12,13 @@ import { customExercises } from '@/db/schema';
 const IMAGE_BASE = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 export const imageUrl = (path: string) => `${IMAGE_BASE}${path}`;
 
-export const bundledExercises = raw as Exercise[];
+type CatalogExercise = Exercise & { aliases?: string[] };
+
+// The one place display names are applied, so lists, workouts, the coach and exports all agree. Ids are untouched.
+const naming = nameExercises(raw as Exercise[]);
+export const bundledExercises: CatalogExercise[] = (raw as Exercise[])
+  .map((e) => ({ ...e, name: naming.get(e.id)!.name, aliases: naming.get(e.id)!.aliases }))
+  .sort((a, b) => naming.get(a.id)!.order - naming.get(b.id)!.order);
 
 export const MUSCLES = [
   'chest', 'shoulders', 'triceps', 'biceps', 'forearms', 'lats', 'middle back', 'lower back', 'traps',
@@ -44,7 +51,7 @@ export interface Filters {
 }
 
 export interface Catalog {
-  all: Exercise[];
+  all: CatalogExercise[];
   get: (id: string) => Exercise;
   search: (query: string, filters?: Filters) => Exercise[];
 }
@@ -52,9 +59,11 @@ export interface Catalog {
 export function buildCatalog(custom: (typeof customExercises.$inferSelect)[]): Catalog {
   const all = [...custom.map(fromCustom), ...bundledExercises];
   const byId = new Map(all.map((e) => [e.id, e]));
+  const position = new Map(all.map((e, i) => [e.id, i]));
   const fuse = new Fuse(all, {
     keys: [
       { name: 'name', weight: 3 },
+      { name: 'aliases', weight: 3 },
       { name: 'primaryMuscles', weight: 1 },
       { name: 'equipment', weight: 1 },
     ],
@@ -66,7 +75,7 @@ export function buildCatalog(custom: (typeof customExercises.$inferSelect)[]): C
     get: (id) => byId.get(id) ?? fromCustom({ id, name: 'Unknown exercise', muscle: null, equipment: null }),
     search: (query, { muscle, equipment } = {}) => {
       const q = query.trim().toLowerCase();
-      const found = q ? rank(q, fuse.search(q).map((r) => r.item)) : all;
+      const found = q ? rank(q, fuse.search(q).map((r) => r.item), position) : all;
       return found.filter(
         (e) => (!muscle || e.primaryMuscles.includes(muscle)) && (!equipment || e.equipment === equipment),
       );
@@ -74,16 +83,31 @@ export function buildCatalog(custom: (typeof customExercises.$inferSelect)[]): C
   };
 }
 
-/** Name starts with the query, then a word does, then it contains it, then fuzzy matches. Short queries skip fuzzy noise. */
-function rank(q: string, found: Exercise[]) {
-  const score = (e: Exercise) => {
-    const name = e.name.toLowerCase();
-    if (name.startsWith(q)) return 0;
-    if (name.split(/[\s\-/(]+/).some((w) => w.startsWith(q))) return 1;
-    return name.includes(q) ? 2 : 3;
+const squash = (s: string) => s.replace(/[^a-z0-9]/g, '');
+
+/**
+ * Name or alias starts with the query, then a word does, then it contains it, then fuzzy matches. Hyphens and
+ * spaces are ignored in a second pass ("pullup" finds "Pull-up"). Short queries skip fuzzy noise; ties keep
+ * the catalog's popularity order.
+ */
+function rank(q: string, found: CatalogExercise[], position: Map<string, number>) {
+  const sq = squash(q);
+  const one = (text: string) => {
+    if (text.startsWith(q)) return 0;
+    if (text.split(/[\s\-/(]+/).some((w) => w.startsWith(q))) return 1;
+    if (text.includes(q)) return 2;
+    const st = squash(text);
+    return sq && st.startsWith(sq) ? 1 : sq && st.includes(sq) ? 2 : 3;
   };
-  const scored = found.map((e, i) => ({ e, i, s: score(e) })).filter((x) => q.length > 2 || x.s < 3);
-  return scored.sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.e);
+  const score = (e: CatalogExercise) => Math.min(one(e.name.toLowerCase()), ...(e.aliases ?? []).map(one));
+  const scored = found.map((e) => ({ e, p: position.get(e.id)!, s: score(e) })).filter((x) => q.length > 2 || x.s < 3);
+  return scored.sort((a, b) => a.s - b.s || a.p - b.p).map((x) => x.e);
+}
+
+/** Exact name first, then an alias or the original dataset name; used to match imported workout history. */
+export function findByName(all: CatalogExercise[], name: string) {
+  const n = name.trim().toLowerCase();
+  return all.find((e) => e.name.toLowerCase() === n) ?? all.find((e) => e.aliases?.includes(n));
 }
 
 const bundledById = new Map(bundledExercises.map((e) => [e.id, e]));

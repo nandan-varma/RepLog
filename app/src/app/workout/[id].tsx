@@ -152,7 +152,7 @@ function LiveWorkout({ workout, unit }: { workout: Workout; unit: Unit }) {
     toast.show({
       variant: 'success',
       label: `New record · ${get(exerciseId).name}`,
-      description: formatSet(set.weight, set.reps, unit),
+      description: formatSet(set.weight, set.reps, unit, set.seconds),
       icon: <Glyph name="trophy" tone="warning" />,
     });
 
@@ -203,8 +203,8 @@ function LiveWorkout({ workout, unit }: { workout: Workout; unit: Unit }) {
           <Empty glyph="dumbbell" title="Add your first exercise" body="Search 870+ exercises with photos, or create your own." />
         )}
 
-        <Button size="lg" variant={workout.exercises.length ? 'secondary' : 'primary'} onPress={() => router.push({ pathname: '/picker', params: { mode: 'add', target: String(workout.id) } })}>
-          <Glyph name="add" size={16} tone={workout.exercises.length ? 'accent' : 'accent-foreground'} weight="bold" />
+        <Button size="lg" variant="secondary" onPress={() => router.push({ pathname: '/picker', params: { mode: 'add', target: String(workout.id) } })}>
+          <Glyph name="add" size={16} tone="accent" weight="bold" />
           <Button.Label>Add exercises</Button.Label>
         </Button>
       </ScrollView>

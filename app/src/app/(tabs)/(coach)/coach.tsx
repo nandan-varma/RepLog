@@ -256,8 +256,8 @@ function Message({ message, streaming }: { message: UIMessage; streaming: boolea
         if (part.type === 'text' && part.text.trim()) {
           // Your messages are bubbles; the coach's replies read as plain full-width text, like a document.
           return mine ? (
-            <View key={i} className="max-w-[85%] rounded-3xl rounded-br-md bg-accent px-4 py-2.5">
-              <Text selectable className="text-body text-accent-foreground">
+            <View key={i} className="max-w-[85%] rounded-3xl rounded-br-md border border-accent/35 bg-accent/12 px-4 py-2.5">
+              <Text selectable className="text-body text-foreground">
                 {part.text.trim()}
               </Text>
             </View>

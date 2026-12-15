@@ -1,3 +1,4 @@
+import { formatSeconds } from './measure.ts';
 import type { Unit } from './settings';
 
 const LB_PER_KG = 2.20462262;
@@ -12,15 +13,24 @@ export const fromDisplay = (value: number, unit: Unit) => (unit === 'lb' ? value
 export const oneRepMax = (weight: number, reps: number) => (reps <= 1 ? weight : weight * (1 + reps / 30));
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 export const formatNumber = (n: number) => number.format(n);
-export const formatCompact = (n: number) => compact.format(n);
+/** 19_465 → "19.5k", 1_164_985 → "1.2M". Hand-rolled: Hermes ignores Intl's compact notation. */
+export function formatCompact(n: number) {
+  const abs = Math.abs(n);
+  if (abs >= 1e6) return `${number.format(Math.round(n / 1e5) / 10)}M`;
+  if (abs >= 1e4) return `${number.format(Math.round(n / 100) / 10)}k`;
+  return number.format(Math.round(n));
+}
 
 export const formatWeight = (kg: number | null | undefined, unit: Unit) =>
   kg == null ? '–' : `${formatNumber(toDisplay(kg, unit))} ${unit}`;
 
-export const formatSet = (kg: number | null, reps: number | null, unit: Unit) =>
-  kg == null || kg === 0 ? `${reps ?? '–'} reps` : `${formatNumber(toDisplay(kg, unit))} × ${reps ?? '–'}`;
+/** Timed sets pass `seconds` and read "45s" or "20 kg × 45s"; reps are ignored then. */
+export function formatSet(kg: number | null, reps: number | null, unit: Unit, seconds?: number | null) {
+  const loaded = kg != null && kg !== 0;
+  if (seconds != null) return loaded ? `${formatNumber(toDisplay(kg, unit))} ${unit} × ${formatSeconds(seconds)}` : formatSeconds(seconds);
+  return loaded ? `${formatNumber(toDisplay(kg, unit))} × ${reps ?? '–'}` : `${reps ?? '–'} reps`;
+}
 
 /** Plates per side to load `totalKg` on a bar, working in the display unit so plates are exact. */
 export function platesPerSide(totalKg: number, barKg: number, platesKg: number[], unit: Unit) {

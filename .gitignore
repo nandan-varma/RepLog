@@ -6,7 +6,6 @@ dist/
 .env
 !app/.env
 .env.local
-.vercel/
 ios/
 android/
 expo-env.d.ts

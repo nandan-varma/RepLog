@@ -8,7 +8,7 @@ import { createCustomExercise, createRoutine } from '@/db/actions';
 import { db } from '@/db';
 import { listRoutines } from '@/db/queries';
 import { customExercises, kv, SET_KINDS, type SetKind, sets, workoutExercises, workouts } from '@/db/schema';
-import { buildCatalog } from '@/lib/catalog';
+import { buildCatalog, findByName } from '@/lib/catalog';
 import { getSettings, type Unit } from '@/lib/settings';
 import { fromDisplay, toDisplay } from '@/lib/units';
 
@@ -16,6 +16,7 @@ const setSchema = z.object({
   kind: z.enum(SET_KINDS),
   weight: z.number().nullable(),
   reps: z.number().int().nullable(),
+  seconds: z.number().int().nullable().default(null),
   rpe: z.number().nullable().default(null),
   done: z.boolean(),
 });
@@ -29,7 +30,7 @@ const backupSchema = z.object({
       name: z.string(),
       notes: z.string(),
       folder: z.string().nullable(),
-      exercises: z.array(z.object({ exerciseId: z.string(), sets: z.number().int(), reps: z.number().int().nullable(), restSeconds: z.number().int().nullable(), superset: z.number().int().nullable() })),
+      exercises: z.array(z.object({ exerciseId: z.string(), sets: z.number().int(), reps: z.number().int().nullable(), seconds: z.number().int().nullable().default(null), restSeconds: z.number().int().nullable(), superset: z.number().int().nullable() })),
     }),
   ),
   workouts: z.array(
@@ -78,7 +79,7 @@ export async function exportJson() {
       name: r.name,
       notes: r.notes,
       folder: r.folder,
-      exercises: r.exercises.map(({ exerciseId, sets: n, reps, restSeconds, superset }) => ({ exerciseId, sets: n, reps, restSeconds, superset })),
+      exercises: r.exercises.map(({ exerciseId, sets: n, reps, seconds, restSeconds, superset }) => ({ exerciseId, sets: n, reps, seconds, restSeconds, superset })),
     })),
     workouts: all.map((w) => ({
       name: w.name,
@@ -90,7 +91,7 @@ export async function exportJson() {
         notes: e.notes,
         superset: e.superset,
         restSeconds: e.restSeconds,
-        sets: e.sets.map(({ kind, weight, reps, rpe, done }) => ({ kind, weight, reps, rpe, done })),
+        sets: e.sets.map(({ kind, weight, reps, seconds, rpe, done }) => ({ kind, weight, reps, seconds, rpe, done })),
       })),
     })),
   };
@@ -112,6 +113,7 @@ export async function exportCsv() {
         type: s.kind,
         [`weight_${settings.unit}`]: s.weight == null ? '' : toDisplay(s.weight, settings.unit),
         reps: s.reps ?? '',
+        seconds: s.seconds ?? '',
         rpe: s.rpe ?? '',
       })),
     ),
@@ -178,6 +180,7 @@ interface FlatSet {
   kind: SetKind;
   weightKg: number | null;
   reps: number | null;
+  seconds: number | null;
   rpe: number | null;
 }
 
@@ -192,7 +195,7 @@ const parseDate = (v: string) => {
   return d;
 };
 
-/** Strong: Date, Workout Name, Duration ("1h 5m"), Exercise Name, Set Order, Weight, Reps, RPE. Weights in the app's unit. */
+/** Strong: Date, Workout Name, Duration ("1h 5m"), Exercise Name, Set Order, Weight, Reps, Seconds, RPE. Weights in the app's unit. */
 function fromStrong(rows: Record<string, string>[], unit: Unit): FlatSet[] {
   return rows
     .filter((r) => r['Exercise Name'] && r['Set Order'] !== 'Rest Timer')
@@ -209,12 +212,13 @@ function fromStrong(rows: Record<string, string>[], unit: Unit): FlatSet[] {
         kind: r['Set Order'] === 'W' ? 'warmup' : r['Set Order'] === 'D' ? 'drop' : r['Set Order'] === 'F' ? 'failure' : 'normal',
         weightKg: weight == null ? null : fromDisplay(weight, unit),
         reps: num(r.Reps),
+        seconds: num(r.Seconds),
         rpe: num(r.RPE),
       };
     });
 }
 
-/** Hevy: title, start_time, end_time, exercise_title, set_type, weight_kg | weight_lbs, reps, rpe. */
+/** Hevy: title, start_time, end_time, exercise_title, set_type, weight_kg | weight_lbs, reps, duration_seconds, rpe. */
 function fromHevy(rows: Record<string, string>[]): FlatSet[] {
   return rows
     .filter((r) => r.exercise_title)
@@ -229,6 +233,7 @@ function fromHevy(rows: Record<string, string>[]): FlatSet[] {
         kind: r.set_type === 'warmup' ? 'warmup' : r.set_type === 'dropset' ? 'drop' : r.set_type === 'failure' ? 'failure' : 'normal',
         weightKg: lbs != null ? fromDisplay(lbs, 'lb') : num(r.weight_kg),
         reps: num(r.reps),
+        seconds: num(r.duration_seconds),
         rpe: num(r.rpe),
       };
     });
@@ -251,7 +256,7 @@ export async function importCsv() {
   let catalog = buildCatalog(await db.select().from(customExercises));
   const resolved = new Map<string, string>();
   for (const name of new Set(flat.map((s) => s.exercise))) {
-    const exact = catalog.all.find((e) => e.name.toLowerCase() === name.toLowerCase());
+    const exact = findByName(catalog.all, name);
     const id = exact?.id ?? (await createCustomExercise({ name }));
     if (!exact) catalog = buildCatalog(await db.select().from(customExercises));
     resolved.set(name, id);
@@ -266,7 +271,7 @@ export async function importCsv() {
       exercise = { exerciseId, notes: '', superset: null, restSeconds: null, sets: [] };
       w.exercises.push(exercise);
     }
-    exercise.sets.push({ kind: s.kind, weight: s.weightKg, reps: s.reps == null ? null : Math.round(s.reps), rpe: s.rpe, done: true });
+    exercise.sets.push({ kind: s.kind, weight: s.weightKg, reps: s.reps == null ? null : Math.round(s.reps), seconds: s.seconds == null ? null : Math.round(s.seconds), rpe: s.rpe, done: true });
     grouped.set(s.key, w);
   }
   return insertWorkouts([...grouped.values()]);

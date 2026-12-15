@@ -49,9 +49,13 @@ export const sets = sqliteTable(
     /** Kilograms; converted for display. */
     weight: real('weight'),
     reps: integer('reps'),
+    /** Logged duration, for timed exercises (see lib/measure). */
+    seconds: integer('seconds'),
     rpe: real('rpe'),
     /** Rep goal from the routine, shown as a placeholder. */
     targetReps: integer('target_reps'),
+    /** Duration goal from the routine, shown as a placeholder. */
+    targetSeconds: integer('target_seconds'),
     done: integer('done', { mode: 'boolean' }).notNull().default(false),
     completedAt: time('completed_at'),
   },
@@ -79,6 +83,8 @@ export const routineExercises = sqliteTable(
     position: integer('position').notNull(),
     sets: integer('sets').notNull(),
     reps: integer('reps'),
+    /** Per-set target for timed exercises, where reps is unused. */
+    seconds: integer('seconds'),
     restSeconds: integer('rest_seconds'),
     superset: integer('superset'),
   },

@@ -10,8 +10,8 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { createCustomExercise, deleteCustomExercise, updateCustomExercise } from '@/db/actions';
 import { customExercises } from '@/db/schema';
+import { equipmentLabel, muscleLabel } from '@/data/exercise-names';
 import { EQUIPMENT, MUSCLES } from '@/lib/catalog';
-import { capitalize } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 
 /** Create (no id) or edit (id) a custom exercise; tap the body to pick its muscle. */
@@ -73,7 +73,7 @@ export default function EditExercise() {
           <View className="flex-row flex-wrap gap-2">
             {MUSCLES.map((m) => (
               <Chip key={m} variant={muscle === m ? 'primary' : 'secondary'} color={muscle === m ? 'accent' : 'default'} onPress={() => setMuscle(muscle === m ? null : m)}>
-                <Chip.Label>{capitalize(m)}</Chip.Label>
+                <Chip.Label>{muscleLabel(m)}</Chip.Label>
               </Chip>
             ))}
           </View>
@@ -82,7 +82,7 @@ export default function EditExercise() {
           <View className="flex-row flex-wrap gap-2">
             {EQUIPMENT.map((e) => (
               <Chip key={e} variant={equipment === e ? 'primary' : 'secondary'} color={equipment === e ? 'accent' : 'default'} onPress={() => setEquipment(equipment === e ? null : e)}>
-                <Chip.Label>{capitalize(e)}</Chip.Label>
+                <Chip.Label>{equipmentLabel(e) ?? 'Other'}</Chip.Label>
               </Chip>
             ))}
           </View>

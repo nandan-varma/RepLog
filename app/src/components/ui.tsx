@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, type ScrollViewProps, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { Glass } from './glass';
 import { Glyph, type GlyphName } from './glyph';
 import { enter } from '@/lib/motion';
 
@@ -81,6 +82,25 @@ export function Tap({
     >
       {children}
     </PressableFeedback>
+  );
+}
+
+/** The primary action inside a card: accent-bordered glass with an accent label. Not pressable itself, so it can sit inside a larger tap target. */
+export function ActionPill({ glyph, label, disabled, size = 'md' }: { glyph?: GlyphName; label: string; disabled?: boolean; size?: 'md' | 'lg' }) {
+  return (
+    <Glass tone="accent" className={`${size === 'lg' ? 'h-13' : 'h-11'} flex-row items-center justify-center gap-2 rounded-full ${disabled ? 'opacity-40' : ''}`}>
+      {glyph ? <Glyph name={glyph} size={13} tone="accent" /> : null}
+      <Text className="text-body font-semibold text-accent">{label}</Text>
+    </Glass>
+  );
+}
+
+/** A standalone primary button in the same accent-bordered glass. Use this instead of a solid accent button. */
+export function ActionButton({ onPress, ...pill }: Parameters<typeof ActionPill>[0] & { onPress: () => void }) {
+  return (
+    <Tap onPress={onPress} disabled={pill.disabled} label={pill.label} className="rounded-full">
+      <ActionPill {...pill} />
+    </Tap>
   );
 }
 

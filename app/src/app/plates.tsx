@@ -27,13 +27,16 @@ export default function Plates() {
   const { unit } = settings;
   const insets = useSafeAreaInsets();
   const step = toDisplay(settings.increment, unit);
-  const [total, setTotal] = useState(toDisplay(Number(kg) || settings.barWeight, unit));
+  // Derived, not captured at mount: settings load after the first render, and the total can never go below the bar.
+  const [picked, setPicked] = useState<number | null>(null);
+  const barDisplay = toDisplay(settings.barWeight, unit);
+  const total = Math.max(barDisplay, picked ?? toDisplay(Number(kg) || settings.barWeight, unit));
   const { plates, remainder, bar } = platesPerSide(fromDisplay(total, unit), settings.barWeight, settings.plates, unit);
   const maxPlate = Math.max(...plates, 1);
 
   const change = (delta: number) => {
     haptic.tap();
-    setTotal((t) => Math.max(bar, Math.round((t + delta) * 100) / 100));
+    setPicked(Math.max(bar, Math.round((total + delta) * 100) / 100));
   };
 
   return (
@@ -70,12 +73,13 @@ export default function Plates() {
           <Glyph name="plates" size={16} tone="accent" />
           <Text className="text-body font-semibold text-foreground">Each side</Text>
         </View>
-        <Text className="text-body text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
+        {/* One line each, always rendered: the sheet sizes to its content once, so this card must never change height. */}
+        <Text className="text-body text-foreground" style={{ fontVariant: ['tabular-nums'] }} numberOfLines={1} adjustsFontSizeToFit>
           {plates.length ? plates.map(formatNumber).join('  +  ') : 'Just the bar'}
         </Text>
-        <Text className="text-subhead text-muted">
+        <Text className="text-subhead text-muted" numberOfLines={1} adjustsFontSizeToFit>
           Bar {formatNumber(bar)} {unit}
-          {remainder > 0.01 ? ` · ${formatNumber(remainder * 2)} ${unit} can’t be made with your plates` : ''}
+          {remainder > 0.01 ? ` · ${formatNumber(remainder * 2)} ${unit} short with your plates` : ''}
         </Text>
       </View>
     </View>

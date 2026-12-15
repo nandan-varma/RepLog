@@ -7,9 +7,11 @@ import Animated from 'react-native-reanimated';
 import { addSet, addWarmups, removeExercise, toggleSuperset, updateExercise } from '@/db/actions';
 import { getLastSession, type WorkoutExercise, type WorkoutSet } from '@/db/queries';
 import { useLive } from '@/db/live';
+import { muscleLabel } from '@/data/exercise-names';
 import { useCatalog } from '@/lib/catalog';
-import { capitalize, formatRest } from '@/lib/format';
+import { formatRest } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
+import { isTimed } from '@/lib/measure';
 import { enter, layout } from '@/lib/motion';
 import type { Unit } from '@/lib/settings';
 import { formatWeight } from '@/lib/units';
@@ -32,6 +34,7 @@ interface Props {
 
 export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr }: Props) {
   const info = useCatalog().get(exercise.exerciseId);
+  const timed = isTimed(info);
   const last = useLive(() => (live ? getLastSession(exercise.exerciseId) : Promise.resolve([])), [exercise.exerciseId, live]);
   const [editingNote, setEditingNote] = useState(false);
   const [note, setNote] = useState(exercise.notes);
@@ -45,7 +48,7 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr }
   const previousFor = (s: WorkoutSet) => (s.kind === 'warmup' ? undefined : working[w++]);
   /** The nearest working set above with a weight or reps, so the next empty set suggests it. */
   const aboveFor = (i: number) =>
-    exercise.sets.slice(0, i).findLast((s) => s.kind !== 'warmup' && (s.weight != null || s.reps != null)) ?? undefined;
+    exercise.sets.slice(0, i).findLast((s) => s.kind !== 'warmup' && (s.weight != null || s.reps != null || s.seconds != null)) ?? undefined;
 
   const remove = () => {
     const logged = exercise.sets.some((s) => s.done);
@@ -79,7 +82,7 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr }
             <View className="flex-row items-center gap-1.5">
               {inSuperset === 'first' ? <Text className="text-footnote font-semibold text-accent">SUPERSET ·</Text> : null}
               <Text className="shrink text-footnote text-muted" numberOfLines={1}>
-                {capitalize(info.primaryMuscles[0] ?? 'Custom')}
+                {info.primaryMuscles[0] ? muscleLabel(info.primaryMuscles[0]) : 'Custom'}
                 {exercise.restSeconds != null ? ` · Rest ${formatRest(exercise.restSeconds)}` : ''}
               </Text>
               {live && gain > 0 ? (
@@ -174,7 +177,7 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr }
           <Text className="w-9 text-center text-caption2 font-semibold uppercase text-muted">Set</Text>
           {live ? <Text className="flex-[1.3] text-center text-caption2 font-semibold uppercase text-muted">Previous</Text> : null}
           <Text className="flex-1 text-center text-caption2 font-semibold uppercase text-muted">{unit}</Text>
-          <Text className="flex-1 text-center text-caption2 font-semibold uppercase text-muted">Reps</Text>
+          <Text className="flex-1 text-center text-caption2 font-semibold uppercase text-muted">{timed ? 'Time' : 'Reps'}</Text>
           {live ? <View className="w-11 items-center"><Glyph name="check" size={12} tone="muted" /></View> : null}
         </View>
 
@@ -187,6 +190,7 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr }
                 previous={live ? previousFor(set) : undefined}
                 above={live && set.kind !== 'warmup' ? aboveFor(i) : undefined}
                 unit={unit}
+                timed={timed}
                 live={live}
                 onPr={(s) => onPr?.(exercise.exerciseId, s)}
               />

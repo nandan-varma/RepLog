@@ -11,6 +11,15 @@ export function html(markup: string): Response {
   });
 }
 
-export async function readJson<T = unknown>(request: Request): Promise<T> {
-  return request.json() as Promise<T>;
+const MAX_BODY_BYTES = 512 * 1024;
+
+/** The parsed body, or the error response to send: 413 when oversized, 400 when not JSON. */
+export async function readJson(request: Request): Promise<{ data: unknown } | { error: Response }> {
+  const body = await request.text();
+  if (body.length > MAX_BODY_BYTES) return { error: json({ error: 'Payload too large' }, 413) };
+  try {
+    return { data: JSON.parse(body) };
+  } catch {
+    return { error: json({ error: 'Invalid JSON' }, 400) };
+  }
 }

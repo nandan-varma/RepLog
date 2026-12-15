@@ -5,7 +5,7 @@ import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph, type GlyphName } from '@/components/glyph';
-import { Tap } from '@/components/ui';
+import { ActionButton, Tap } from '@/components/ui';
 import { PROGRAMS } from '@/data/programs';
 import { installProgram } from '@/db/actions';
 import { haptic } from '@/lib/haptics';
@@ -19,7 +19,7 @@ const enterStep = FadeInRight.springify().damping(SPRING.damping).stiffness(SPRI
 export default function Onboarding() {
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(0);
-  const [program, setProgram] = useState<string | null>('full-body');
+  const [program, setProgram] = useState<string | null>('stronglifts');
   const [busy, setBusy] = useState(false);
 
   const finish = async (health: boolean) => {
@@ -27,8 +27,8 @@ export default function Onboarding() {
     if (program) await installProgram(program);
     if (health) await connectHealth();
     haptic.success();
-    // The plan's schedule ("3 days a week", "3–6 days…") sets the weekly ring's goal on Today.
-    const days = Number(PROGRAMS.find((p) => p.id === program)?.schedule.match(/\d/)?.[0]);
+    // The plan's days per week set the weekly ring's goal on Today.
+    const days = PROGRAMS.find((p) => p.id === program)?.daysPerWeek;
     await updateSettings({ unit: usesPounds ? 'lb' : 'kg', health, onboarded: true, ...(days ? { weeklyGoal: days } : {}) });
   };
 
@@ -45,7 +45,7 @@ export default function Onboarding() {
           <Feature glyph="lock" text="No account. Your data stays here." />
         </View>
       ),
-      actions: <Primary label="Get started" onPress={() => setStep(1)} />,
+      actions: <ActionButton size="lg" label="Get started" onPress={() => setStep(1)} />,
     },
     {
       glyph: 'book',
@@ -59,7 +59,7 @@ export default function Onboarding() {
           <Choice title="Start from scratch" body="Build your own routines" selected={program === null} onPress={() => setProgram(null)} />
         </View>
       ),
-      actions: <Primary label="Continue" onPress={() => (healthSupported ? setStep(2) : finish(false))} disabled={busy} />,
+      actions: <ActionButton size="lg" label="Continue" onPress={() => (healthSupported ? setStep(2) : finish(false))} disabled={busy} />,
     },
     {
       glyph: 'heart',
@@ -74,7 +74,7 @@ export default function Onboarding() {
       ),
       actions: (
         <View className="gap-2">
-          <Primary label="Connect" onPress={() => finish(true)} disabled={busy} />
+          <ActionButton size="lg" label="Connect" onPress={() => finish(true)} disabled={busy} />
           <Button variant="ghost" size="lg" isDisabled={busy} onPress={() => finish(false)}>
             <Button.Label>Not now</Button.Label>
           </Button>
@@ -89,8 +89,8 @@ export default function Onboarding() {
       <Animated.View key={step} entering={enterStep} exiting={FadeOutLeft.duration(140)} className="flex-1">
         <ScrollView showsVerticalScrollIndicator={false} // Centred in the space above the buttons, so short steps don't leave a void in the middle.
           contentContainerClassName="grow justify-center gap-7 px-6 pb-6">
-          <View className="h-20 w-20 items-center justify-center rounded-3xl bg-accent">
-            <Glyph name={s.glyph} size={38} tone="accent-foreground" bounce={step} />
+          <View className="h-20 w-20 items-center justify-center rounded-3xl border border-accent/40 bg-accent/12" style={{ borderCurve: 'continuous' }}>
+            <Glyph name={s.glyph} size={38} tone="accent" bounce={step} />
           </View>
           <View className="gap-2">
             <Text className="text-large-title font-bold tracking-tight text-foreground">{s.title}</Text>
@@ -111,13 +111,6 @@ export default function Onboarding() {
   );
 }
 
-function Primary({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
-  return (
-    <Button size="lg" isDisabled={disabled} onPress={onPress}>
-      <Button.Label>{label}</Button.Label>
-    </Button>
-  );
-}
 
 function Feature({ glyph, text }: { glyph: GlyphName; text: string }) {
   return (

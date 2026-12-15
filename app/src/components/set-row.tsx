@@ -37,6 +37,7 @@ const selectAll = (input: RefObject<ComponentRef<typeof TextInput> | null>, text
 export interface Previous {
   weight: number | null;
   reps: number | null;
+  seconds: number | null;
 }
 
 interface SetRowProps {
@@ -47,12 +48,14 @@ interface SetRowProps {
   /** The nearest set above in this workout, so an empty set suggests what you just lifted. */
   above?: Previous;
   unit: Unit;
+  /** Timed exercises log seconds in the field that otherwise takes reps. */
+  timed: boolean;
   /** Live workouts get a checkbox and rest timer; editing history just edits. */
   live: boolean;
   onPr?: (set: WorkoutSet) => void;
 }
 
-export function SetRow({ set, number, previous, above, unit, live, onPr }: SetRowProps) {
+export function SetRow({ set, number, previous, above, unit, timed, live, onPr }: SetRowProps) {
   const { toast } = useToast();
   // A draft exists only while a field is being edited; otherwise the row shows what's saved.
   const [weightDraft, setWeightDraft] = useState<string | null>(null);
@@ -66,40 +69,41 @@ export function SetRow({ set, number, previous, above, unit, live, onPr }: SetRo
 
   const kind = KINDS.find((k) => k.kind === set.kind)!;
   const savedWeight = show(set.weight == null ? null : toDisplay(set.weight, unit));
-  const savedReps = set.reps == null ? '' : String(set.reps);
+  const savedMeasure = (timed ? set.seconds : set.reps) == null ? '' : String(timed ? set.seconds : set.reps);
   const weight = weightDraft ?? savedWeight;
-  const reps = repsDraft ?? savedReps;
+  const reps = repsDraft ?? savedMeasure;
   const hintWeight = above?.weight ?? previous?.weight;
-  const hintReps = set.targetReps ?? above?.reps ?? previous?.reps;
+  const hintMeasure = timed
+    ? (set.targetSeconds ?? above?.seconds ?? previous?.seconds)
+    : (set.targetReps ?? above?.reps ?? previous?.reps);
   const prevWeight = hintWeight != null ? show(toDisplay(hintWeight, unit)) : '';
-  const prevReps = hintReps != null ? String(hintReps) : '';
+  const prevMeasure = hintMeasure != null ? String(hintMeasure) : '';
 
   /** What checking off would log: typed text, else the saved value, else the suggestion. Stored kg is kept as-is. */
   const values = () => {
     const typedW = weightDraft?.trim() ? parse(weightDraft) : null;
-    const typedR = repsDraft?.trim() ? parse(repsDraft) : null;
-    return {
-      weight: typedW != null ? fromDisplay(typedW, unit) : (set.weight ?? hintWeight ?? null),
-      reps: typedR != null ? Math.round(typedR) : (set.reps ?? hintReps ?? null),
-    };
+    const typedM = repsDraft?.trim() ? parse(repsDraft) : null;
+    const weight = typedW != null ? fromDisplay(typedW, unit) : (set.weight ?? hintWeight ?? null);
+    const measure = typedM != null ? Math.round(typedM) : ((timed ? set.seconds : set.reps) ?? hintMeasure ?? null);
+    return { weight, measure, patch: timed ? { weight, seconds: measure } : { weight, reps: measure } };
   };
 
   const toggle = async () => {
     const v = values();
-    if (!set.done && !v.reps) {
+    if (!set.done && !v.measure) {
       haptic.error();
       shake.set(withSequence(withTiming(-6, { duration: 50 }), withTiming(6, { duration: 50 }), withTiming(-4, { duration: 50 }), withTiming(0, { duration: 50 })));
       return;
     }
     press.set(withSequence(withTiming(0.82, { duration: 70 }), withSpring(1, SPRING)));
-    if (!set.done && (v.weight !== set.weight || v.reps !== set.reps)) await updateSet(set.id, v);
+    if (!set.done && (v.weight !== set.weight || v.measure !== (timed ? set.seconds : set.reps))) await updateSet(set.id, v.patch);
     setWeightDraft(null);
     setRepsDraft(null);
     haptic.medium();
     const { pr } = await completeSet(set.id, !set.done);
     if (pr) {
       haptic.success();
-      onPr?.({ ...set, ...v });
+      onPr?.({ ...set, ...v.patch });
     }
   };
 
@@ -114,12 +118,13 @@ export function SetRow({ set, number, previous, above, unit, live, onPr }: SetRo
     const n = parse(weightDraft);
     updateSet(set.id, { weight: n == null ? null : fromDisplay(n, unit) });
   };
-  const saveReps = () => {
+  const saveMeasure = () => {
     if (repsDraft == null) return;
     setRepsDraft(null);
-    if (repsDraft === savedReps) return;
+    if (repsDraft === savedMeasure) return;
     const n = parse(repsDraft);
-    updateSet(set.id, { reps: n == null ? null : Math.round(n) });
+    const value = n == null ? null : Math.round(n);
+    updateSet(set.id, timed ? { seconds: value } : { reps: value });
   };
 
   const remove = async () => {
@@ -140,7 +145,7 @@ export function SetRow({ set, number, previous, above, unit, live, onPr }: SetRo
     haptic.tap();
     setWeightDraft(null);
     setRepsDraft(null);
-    updateSet(set.id, { weight: previous.weight, reps: previous.reps });
+    updateSet(set.id, timed ? { weight: previous.weight, seconds: previous.seconds } : { weight: previous.weight, reps: previous.reps });
   };
 
   const done = set.done && live;
@@ -198,7 +203,7 @@ export function SetRow({ set, number, previous, above, unit, live, onPr }: SetRo
           {live ? (
             <Pressable onPress={copyPrevious} disabled={!previous} className="min-w-0 flex-[1.3]" accessibilityLabel="Use previous">
               <Text className="text-center text-subhead text-muted" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
-                {previous ? formatSet(previous.weight, previous.reps, unit) : '—'}
+                {previous ? formatSet(previous.weight, previous.reps, unit, timed ? previous.seconds : null) : '—'}
               </Text>
             </Pressable>
           ) : null}
@@ -235,14 +240,14 @@ export function SetRow({ set, number, previous, above, unit, live, onPr }: SetRo
                 if (live) setFocusedSet(set.id);
               }}
               onBlur={() => {
-                saveReps();
+                saveMeasure();
                 setFocusedSet(null);
               }}
               onChangeText={setRepsDraft}
-              placeholder={prevReps || '–'}
+              placeholder={prevMeasure || '–'}
               keyboardType="number-pad"
               selectTextOnFocus
-              accessibilityLabel="Reps"
+              accessibilityLabel={timed ? 'Seconds' : 'Reps'}
               className={field(repsDraft != null)}
               placeholderTextColorClassName="accent-muted"
               style={{ fontVariant: ['tabular-nums'] }}

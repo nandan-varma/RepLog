@@ -8,18 +8,19 @@ import { MuscleMap } from '@/components/muscle-map';
 import { Ring } from '@/components/ring';
 import { Ticker } from '@/components/ticker';
 import { IconButton, TopBar, TopFade } from '@/components/top-bar';
-import { Empty, Section, Tap } from '@/components/ui';
+import { ActionPill, Empty, Section, Tap } from '@/components/ui';
 import { deleteRoutine, duplicateRoutine, startRoutine, startWorkout } from '@/db/actions';
 import { useLive } from '@/db/live';
 import { getActiveWorkout, getLastRoutineId, listRoutines, type Routine, type Workout } from '@/db/queries';
 import { useNow } from '@/hooks/use-now';
+import { muscleLabel } from '@/data/exercise-names';
 import { useCatalog } from '@/lib/catalog';
 import { capitalize, formatAgo, formatClock, formatDuration } from '@/lib/format';
 import { getBodyWeights } from '@/lib/health';
 import { enter, enterAt, layout } from '@/lib/motion';
 import { useSettings } from '@/lib/settings';
 import { getToday, type Today } from '@/lib/today';
-import { formatNumber, toDisplay } from '@/lib/units';
+import { formatCompact, formatNumber, toDisplay } from '@/lib/units';
 
 /** SF Pro Rounded on iOS; Android keeps its system face. */
 const ROUNDED = process.env.EXPO_OS === 'ios' ? 'ui-rounded' : undefined;
@@ -165,10 +166,7 @@ function ActiveCard({ workout }: { workout: Workout }) {
             {done}/{all.length} sets
           </Text>
         </View>
-        <View className="h-11 flex-row items-center justify-center gap-2 rounded-full bg-accent">
-          <Glyph name="play" size={13} tone="accent-foreground" />
-          <Text className="text-body font-semibold text-accent-foreground">Resume</Text>
-        </View>
+        <ActionPill glyph="play" label="Resume" />
       </Tap>
     </Animated.View>
   );
@@ -196,9 +194,8 @@ function UpNext({ routine, lastDone }: { routine: Routine; lastDone?: Date }) {
         <Text className="text-footnote text-muted">
           {routine.exercises.length} exercises · {sets} sets{lastDone ? ` · last done ${formatAgo(lastDone)}` : ''}
         </Text>
-        <Tap onPress={() => begin(() => startRoutine(routine.id))} className="h-11 flex-row items-center justify-center gap-2 rounded-full bg-accent">
-          <Glyph name="play" size={13} tone="accent-foreground" />
-          <Text className="text-body font-semibold text-accent-foreground">Start workout</Text>
+        <Tap onPress={() => begin(() => startRoutine(routine.id))} className="rounded-full">
+          <ActionPill glyph="play" label="Start workout" />
         </Tap>
       </View>
     </Animated.View>
@@ -220,7 +217,6 @@ function Widgets({ today }: { today: Today }) {
   const todayIndex = (new Date().getDay() + 6) % 7;
   const latest = weight?.latest;
   const change = weight?.change ?? null;
-  const volumeChange = today.volumeLastWeek ? (today.volumeThisWeek - today.volumeLastWeek) / today.volumeLastWeek : null;
 
   return (
     <Animated.View entering={enterAt(1)} className="gap-3">
@@ -261,12 +257,12 @@ function Widgets({ today }: { today: Today }) {
             {today.recovering.length ? (
               <Text className="text-subhead text-muted" numberOfLines={2}>
                 <Text className="font-semibold text-foreground">Recovering </Text>
-                {today.recovering.map((m) => capitalize(m.muscle)).join(', ')}
+                {today.recovering.map((m) => muscleLabel(m.muscle)).join(', ')}
               </Text>
             ) : null}
             <Text className="text-subhead text-muted" numberOfLines={2}>
               <Text className="font-semibold text-success">Ready </Text>
-              {today.ready.length ? today.ready.slice(0, 4).map(capitalize).join(', ') : 'Everything else'}
+              {today.ready.length ? today.ready.slice(0, 4).map(muscleLabel).join(', ') : 'Everything else'}
             </Text>
           </View>
         </Card>
@@ -297,7 +293,7 @@ function Widgets({ today }: { today: Today }) {
               </Text>
               <Text className="text-footnote text-muted" numberOfLines={1}>
                 {capitalize(formatAgo(today.last.startedAt))} · {formatDuration(today.last.endedAt!.getTime() - today.last.startedAt.getTime())}
-                {volumeChange != null ? ` · ${volumeChange >= 0 ? '+' : ''}${Math.round(volumeChange * 100)}% vol` : ''}
+                {today.last.volume ? ` · ${formatCompact(toDisplay(today.last.volume, unit))} ${unit}` : ''}
               </Text>
             </>
           ) : (

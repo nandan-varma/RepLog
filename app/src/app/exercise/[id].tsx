@@ -9,8 +9,10 @@ import { exerciseMuscles, MuscleMap } from '@/components/muscle-map';
 import { Screen, Section, Stat } from '@/components/ui';
 import { useLive } from '@/db/live';
 import { type ExerciseSet, getExerciseSets } from '@/db/queries';
+import { equipmentLabel, muscleLabel } from '@/data/exercise-names';
 import { isCustom, useCatalog } from '@/lib/catalog';
 import { capitalize, formatDay } from '@/lib/format';
+import { isTimed, formatSeconds } from '@/lib/measure';
 import { enter, enterAt } from '@/lib/motion';
 import { useSettings } from '@/lib/settings';
 import { formatNumber, formatSet, formatWeight, oneRepMax, toDisplay } from '@/lib/units';
@@ -22,7 +24,8 @@ interface Session {
   best: number;
 }
 
-function analyse(rows: ExerciseSet[]) {
+/** For timed exercises "best" is the longest hold, and the 1RM, rep and weight records don't apply. */
+function analyse(rows: ExerciseSet[], timed: boolean) {
   const sessions = new Map<number, Session>();
   let heaviest = 0;
   let bestSet: ExerciseSet | undefined;
@@ -30,7 +33,12 @@ function analyse(rows: ExerciseSet[]) {
   for (const r of rows) {
     const s = sessions.get(r.workoutId) ?? { workoutId: r.workoutId, date: r.date, sets: [], best: 0 };
     s.sets.push(r);
-    if (r.kind !== 'warmup' && r.reps) {
+    if (timed) {
+      if (r.kind !== 'warmup' && r.seconds) {
+        s.best = Math.max(s.best, r.seconds);
+        if (!bestSet || r.seconds > (bestSet.seconds ?? 0)) bestSet = r;
+      }
+    } else if (r.kind !== 'warmup' && r.reps) {
       const w = r.weight ?? 0;
       s.best = Math.max(s.best, oneRepMax(w, r.reps));
       heaviest = Math.max(heaviest, w);
@@ -49,9 +57,10 @@ export default function ExerciseScreen() {
   const exercise = useCatalog().get(id);
   const rows = useLive(() => getExerciseSets(id), [id]);
   const { unit } = useSettings();
-  const stats = analyse(rows ?? []);
-  const trend = stats.list.filter((s) => s.best > 0).reverse().map((s) => toDisplay(s.best, unit));
-  const meta = [exercise.equipment, exercise.level, exercise.mechanic].filter((m): m is string => !!m);
+  const timed = isTimed(exercise);
+  const stats = analyse(rows ?? [], timed);
+  const trend = timed ? [] : stats.list.filter((s) => s.best > 0).reverse().map((s) => toDisplay(s.best, unit));
+  const meta = [equipmentLabel(exercise.equipment), exercise.level && capitalize(exercise.level), exercise.mechanic && capitalize(exercise.mechanic)].filter((m): m is string => !!m);
 
   const ask = () =>
     router.push({ pathname: '/coach', params: { prompt: `Give me form cues and a progression tip for ${exercise.name}.` } });
@@ -78,7 +87,7 @@ export default function ExerciseScreen() {
             <View className="flex-row flex-wrap gap-1.5">
               {meta.map((m) => (
                 <View key={m} className="rounded-full bg-surface px-3 py-1.5">
-                  <Text className="text-subhead font-medium text-foreground">{capitalize(m)}</Text>
+                  <Text className="text-subhead font-medium text-foreground">{m}</Text>
                 </View>
               ))}
             </View>
@@ -93,12 +102,12 @@ export default function ExerciseScreen() {
             <View className="min-w-0 flex-1 gap-3">
               <View>
                 <Text className="text-footnote font-semibold uppercase tracking-wide text-accent">Primary</Text>
-                <Text className="text-body font-medium text-foreground">{exercise.primaryMuscles.map(capitalize).join(', ')}</Text>
+                <Text className="text-body font-medium text-foreground">{exercise.primaryMuscles.map(muscleLabel).join(', ')}</Text>
               </View>
               {exercise.secondaryMuscles.length ? (
                 <View>
                   <Text className="text-footnote font-semibold uppercase tracking-wide text-muted">Also works</Text>
-                  <Text className="text-subhead text-foreground/80">{exercise.secondaryMuscles.map(capitalize).join(', ')}</Text>
+                  <Text className="text-subhead text-foreground/80">{exercise.secondaryMuscles.map(muscleLabel).join(', ')}</Text>
                 </View>
               ) : null}
             </View>
@@ -108,9 +117,15 @@ export default function ExerciseScreen() {
         {stats.list.length ? (
           <Section title="Records">
             <View className="flex-row flex-wrap gap-3">
-              <Tile glyph="trophy" label="Est. 1RM" value={formatWeight(stats.best, unit)} />
-              <Tile glyph="dumbbell" label="Heaviest" value={formatWeight(stats.heaviest, unit)} />
-              <Tile glyph="bolt" label="Best set" value={stats.bestSet ? formatSet(stats.bestSet.weight, stats.bestSet.reps, unit) : '–'} />
+              {timed ? (
+                <Tile glyph="trophy" label="Longest" value={stats.best ? formatSeconds(stats.best) : '–'} />
+              ) : (
+                <>
+                  <Tile glyph="trophy" label="Est. 1RM" value={formatWeight(stats.best, unit)} />
+                  <Tile glyph="dumbbell" label="Heaviest" value={formatWeight(stats.heaviest, unit)} />
+                </>
+              )}
+              <Tile glyph="bolt" label="Best set" value={stats.bestSet ? formatSet(stats.bestSet.weight, stats.bestSet.reps, unit, timed ? stats.bestSet.seconds : null) : '–'} />
               <Tile glyph="calendar" label="Sessions" value={String(stats.list.length)} />
             </View>
           </Section>
@@ -138,7 +153,7 @@ export default function ExerciseScreen() {
                   ) : null}
                 </View>
                 <Text className="min-w-0 flex-1 text-subhead leading-6 text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
-                  {s.sets.map((r) => formatSet(r.weight, r.reps, unit)).join('   ')}
+                  {s.sets.map((r) => formatSet(r.weight, r.reps, unit, timed ? r.seconds : null)).join('   ')}
                 </Text>
               </Animated.View>
             ))}

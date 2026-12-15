@@ -4,8 +4,8 @@ import { type ReactElement, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import type { Exercise } from 'replog-shared';
 
+import { equipmentLabel, muscleLabel } from '@/data/exercise-names';
 import { EQUIPMENT, MUSCLES, useCatalog } from '@/lib/catalog';
-import { capitalize } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 
 import { ExerciseThumb } from './exercise-thumb';
@@ -75,7 +75,7 @@ export function ExerciseList({ query, selected, recent = [], onPress, onCreate, 
               <Menu.Trigger asChild>
                 <Chip size="md" variant={equipment ? 'primary' : 'secondary'} color={equipment ? 'accent' : 'default'}>
                   <Glyph name="dumbbell" size={12} tone={equipment ? 'accent-foreground' : 'foreground'} />
-                  <Chip.Label>{equipment ? capitalize(equipment) : 'Equipment'}</Chip.Label>
+                  <Chip.Label>{equipment ? (equipmentLabel(equipment) ?? 'Other') : 'Equipment'}</Chip.Label>
                 </Chip>
               </Menu.Trigger>
               <Menu.Portal>
@@ -88,7 +88,7 @@ export function ExerciseList({ query, selected, recent = [], onPress, onCreate, 
                   {EQUIPMENT.map((e) => (
                     <Menu.Item key={e} isSelected={equipment === e} onPress={() => setEquipment(e)}>
                       <Menu.ItemIndicator />
-                      <Menu.ItemTitle>{capitalize(e)}</Menu.ItemTitle>
+                      <Menu.ItemTitle>{equipmentLabel(e) ?? 'Other'}</Menu.ItemTitle>
                     </Menu.Item>
                   ))}
                 </Menu.Content>
@@ -105,7 +105,7 @@ export function ExerciseList({ query, selected, recent = [], onPress, onCreate, 
                   setMuscle(muscle === m ? null : m);
                 }}
               >
-                <Chip.Label>{capitalize(m)}</Chip.Label>
+                <Chip.Label>{muscleLabel(m)}</Chip.Label>
               </Chip>
             ))}
           </ScrollView>
@@ -128,7 +128,7 @@ export function ExerciseList({ query, selected, recent = [], onPress, onCreate, 
 }
 
 function ExerciseRow({ exercise, selected, onPress }: { exercise: Exercise; selected?: boolean; onPress: () => void }) {
-  const detail = [exercise.primaryMuscles[0], exercise.equipment].filter((s): s is string => !!s).map(capitalize).join(' · ');
+  const detail = [exercise.primaryMuscles[0] ? muscleLabel(exercise.primaryMuscles[0]) : null, equipmentLabel(exercise.equipment)].filter(Boolean).join(' · ');
   return (
     <Pressable
       onPress={onPress}

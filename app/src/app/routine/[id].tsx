@@ -9,12 +9,13 @@ import { ExerciseThumb } from '@/components/exercise-thumb';
 import { Glyph } from '@/components/glyph';
 import { MuscleMap } from '@/components/muscle-map';
 import { Stepper } from '@/components/stepper';
-import { Empty, Screen } from '@/components/ui';
+import { ActionPill, Empty, Screen, Tap } from '@/components/ui';
 import { createRoutine, deleteRoutine, duplicateRoutine, removeRoutineExercise, startRoutine, updateRoutine, updateRoutineExercise } from '@/db/actions';
 import { useLive } from '@/db/live';
 import { getActiveWorkout, getRoutine, type Routine } from '@/db/queries';
 import { useCatalog } from '@/lib/catalog';
 import { formatRest } from '@/lib/format';
+import { isTimed } from '@/lib/measure';
 import { enterAt, layout } from '@/lib/motion';
 
 export default function RoutineScreen() {
@@ -138,8 +139,17 @@ function Editor({ routine, busy }: { routine: Routine; busy: boolean }) {
                     <Stepper value={item.sets} max={12} onChange={(sets) => updateRoutineExercise(item.id, { sets })} />
                   </View>
                   <View className="flex-row items-center gap-2">
-                    <Text className="text-footnote font-semibold uppercase text-muted">Reps</Text>
-                    <Stepper value={item.reps ?? 10} max={100} onChange={(reps) => updateRoutineExercise(item.id, { reps })} />
+                    {isTimed(exercise) ? (
+                      <>
+                        <Text className="text-footnote font-semibold uppercase text-muted">Seconds</Text>
+                        <Stepper value={item.seconds ?? 30} min={5} max={600} step={5} onChange={(seconds) => updateRoutineExercise(item.id, { seconds })} />
+                      </>
+                    ) : (
+                      <>
+                        <Text className="text-footnote font-semibold uppercase text-muted">Reps</Text>
+                        <Stepper value={item.reps ?? 10} max={100} onChange={(reps) => updateRoutineExercise(item.id, { reps })} />
+                      </>
+                    )}
                   </View>
                 </View>
                 {item.restSeconds != null ? (
@@ -158,10 +168,9 @@ function Editor({ routine, busy }: { routine: Routine; busy: boolean }) {
             <Button.Label>Add exercises</Button.Label>
           </Button>
           {routine.exercises.length ? (
-            <Button size="lg" isDisabled={busy} onPress={() => begin(() => startRoutine(routine.id))}>
-              <Glyph name="play" size={14} tone="accent-foreground" />
-              <Button.Label>{busy ? 'A workout is in progress' : 'Start workout'}</Button.Label>
-            </Button>
+            <Tap disabled={busy} onPress={() => begin(() => startRoutine(routine.id))} className="rounded-full">
+              <ActionPill glyph="play" label={busy ? 'A workout is in progress' : 'Start workout'} disabled={busy} />
+            </Tap>
           ) : null}
         </View>
       </Screen>

@@ -20,6 +20,7 @@ const planItem = z.object({
   exerciseId,
   sets: z.number().int().min(1).max(12),
   reps: z.number().int().min(1).max(100).optional().describe('Rep target per set'),
+  seconds: z.number().int().min(5).max(600).optional().describe('Duration target per set in seconds, for timed exercises (planks, carries, stretches, cardio) instead of reps'),
   restSeconds: z.number().int().min(0).max(600).optional(),
 });
 
@@ -89,7 +90,16 @@ export const agentTools = {
     description: 'Record completed sets in the current workout (starting one if needed). Use for "I did 3x8 at 60".',
     inputSchema: z.object({
       exerciseId,
-      sets: z.array(z.object({ weight, reps: z.number().int().min(0), rpe: z.number().min(1).max(10).optional() })).min(1),
+      sets: z
+        .array(
+          z.object({
+            weight,
+            reps: z.number().int().min(0).optional().describe('Reps; omit for timed exercises'),
+            seconds: z.number().int().min(1).max(3600).optional().describe('Duration in seconds, for timed exercises (planks, carries, stretches, cardio)'),
+            rpe: z.number().min(1).max(10).optional(),
+          }),
+        )
+        .min(1),
     }),
   },
   finish_workout: {
@@ -149,7 +159,8 @@ export type AgentToolName = keyof typeof agentTools;
 export type AgentToolInput<N extends AgentToolName> = z.infer<(typeof agentTools)[N]['inputSchema']>;
 
 export const chatRequestSchema = z.object({
-  messages: z.array(z.unknown()),
+  // Sanity caps for a public endpoint; a real chat stays far below them.
+  messages: z.array(z.unknown()).min(1).max(400),
   context: z.string().max(2000),
 });
 

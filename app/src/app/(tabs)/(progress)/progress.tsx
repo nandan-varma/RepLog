@@ -11,8 +11,9 @@ import { TopFade } from '@/components/top-bar';
 import { Empty, Screen, Section, Stat, Tap } from '@/components/ui';
 import { useLive } from '@/db/live';
 import { listWorkouts } from '@/db/queries';
+import { muscleLabel } from '@/data/exercise-names';
 import { useCatalog } from '@/lib/catalog';
-import { capitalize, formatDay } from '@/lib/format';
+import { formatDay } from '@/lib/format';
 import { getBodyWeights, healthSupported } from '@/lib/health';
 import { enter } from '@/lib/motion';
 import { useSettings } from '@/lib/settings';
@@ -69,7 +70,7 @@ export default function ProgressScreen() {
             <View className="flex-row flex-wrap gap-x-4 gap-y-1">
               {stats.muscles.slice(0, 6).map((m) => (
                 <Text key={m.muscle} className="text-subhead text-foreground">
-                  <Text className="font-semibold">{capitalize(m.muscle)}</Text>
+                  <Text className="font-semibold">{muscleLabel(m.muscle)}</Text>
                   <Text className="text-muted"> {m.sets} sets</Text>
                 </Text>
               ))}

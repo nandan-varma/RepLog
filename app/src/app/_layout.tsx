@@ -13,7 +13,7 @@ import { db } from '@/db';
 import { useLive } from '@/db/live';
 import { CatalogProvider } from '@/lib/catalog';
 import { setHapticsEnabled } from '@/lib/haptics';
-import { ACCENTS, getSettings, type Settings } from '@/lib/settings';
+import { ACCENTS, getSettings, type Settings, SettingsContext } from '@/lib/settings';
 
 import migrations from '../../drizzle/migrations';
 
@@ -54,7 +54,11 @@ function App() {
     if (settings) SplashScreen.hide();
   }, [settings]);
   if (!settings) return null;
-  return <Navigation onboarded={settings.onboarded} />;
+  return (
+    <SettingsContext value={settings}>
+      <Navigation onboarded={settings.onboarded} />
+    </SettingsContext>
+  );
 }
 
 function Navigation({ onboarded }: { onboarded: boolean }) {
@@ -73,6 +77,8 @@ function Navigation({ onboarded }: { onboarded: boolean }) {
           contentStyle: { backgroundColor: background },
         }}
       >
+        {/* Unguarded so the dev-only demo seeder works mid-onboarding and survives its own erase. */}
+        <Stack.Screen name="demo" options={{ headerShown: false }} />
         <Stack.Protected guard={!onboarded}>
           <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
         </Stack.Protected>

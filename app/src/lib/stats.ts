@@ -2,7 +2,7 @@ import type { Exercise } from 'replog-shared';
 
 import { getSetsSince, listWorkouts } from '@/db/queries';
 import { addDays, startOfDay } from '@/lib/format';
-import { startOfWeek } from '@/lib/today';
+import { startOfWeek, streakWeeks } from '@/lib/weeks';
 
 const WEEKS = 17;
 
@@ -41,13 +41,6 @@ export async function computeStats(get: (id: string) => Exercise): Promise<Stats
     return { label: `${start.getMonth() + 1}/${start.getDate()}`, volume };
   });
 
-  const weeksWithWorkout = new Set(all.map((w) => startOfWeek(w.startedAt).getTime()));
-  let streakWeeks = 0;
-  // This week counts once you've trained; otherwise the streak runs through last week.
-  for (let t = weeksWithWorkout.has(weekStart) ? thisMonday : addDays(thisMonday, -7); weeksWithWorkout.has(t.getTime()); t = addDays(t, -7)) {
-    streakWeeks++;
-  }
-
   const monthAgo = addDays(new Date(), -30).getTime();
   const muscleSets = new Map<string, number>();
   for (const s of recentSets) {
@@ -61,7 +54,7 @@ export async function computeStats(get: (id: string) => Exercise): Promise<Stats
     heatmapStart,
     weeklyVolume,
     thisWeek: all.filter((w) => w.startedAt.getTime() >= weekStart).length,
-    streakWeeks,
+    streakWeeks: streakWeeks(all.map((w) => w.startedAt), new Date()),
     totalWorkouts: all.length,
     totalHours: all.reduce((h, w) => h + (w.endedAt!.getTime() - w.startedAt.getTime()) / 3_600_000, 0),
     totalVolume: all.reduce((sum, w) => sum + w.volume, 0),

@@ -7,7 +7,7 @@ Live: [replog.nandan.fyi](https://replog.nandan.fyi)
 ## Structure
 
 - `app/` — the Expo app (SDK 58, Expo Router, TypeScript).
-- `server/` — Vercel Functions: `POST /api/chat` (the coach) plus the homepage and privacy pages the stores require. The coach's tools have no server-side code; the app runs them on-device and streams results back.
+- `server/` — a Cloudflare Worker: `POST /api/chat` (the coach, rate-limited per IP) plus the homepage and privacy pages the stores require. The coach's tools have no server-side code; the app runs them on-device and streams results back.
 - `packages/shared/` — the `Exercise` type and the coach's tool schemas, shared by app and server so they can't drift. Built to `dist/` on install.
 
 ## App stack
@@ -37,17 +37,17 @@ How it fits together:
 pnpm install
 
 pnpm app      # expo start, from app/ (needs a development build: pnpm expo run:ios)
-pnpm server   # vercel dev, from server/
+pnpm server   # wrangler dev, from server/
 ```
 
-Checks: `pnpm -r exec tsc --noEmit`, `pnpm --filter replog-app lint`, `cd app && pnpm dlx expo-doctor`.
+Checks: `pnpm -r exec tsc --noEmit`, `pnpm --filter replog-app lint`, `pnpm --filter replog-app test`, `cd app && pnpm dlx expo-doctor`.
 
 Refresh the exercise dataset: `node app/scripts/update-exercises.mjs`.
 
-Server env vars (in `server/.env.local`, see `server/.env.example`): `OPENAI_API_KEY` (required) and `AI_LARGE_MODEL` (optional, defaults to `gpt-5.6-terra`).
+Server config: `AI_LARGE_MODEL` is a var in `server/wrangler.jsonc`; the `OPENAI_API_KEY` secret goes in `server/.dev.vars` locally (see `.dev.vars.example`) and via `wrangler secret put OPENAI_API_KEY` in production.
 
 ## Deploy
 
-- **Server → Vercel**: pushing to `master` deploys the `rep-log-server` project (team `nandanvarmas-projects`, Root Directory `server`). Manual: `vercel deploy --prod --scope nandanvarmas-projects` from the repo root.
+- **Server → Cloudflare**: `pnpm -C server run deploy` (Worker `replog-api`, custom domain `replog.nandan.fyi` on the `nandan.fyi` zone).
 - **App → EAS**: `cd app && eas build --profile production --platform ios|android`, then `eas submit`. `EXPO_PUBLIC_API_URL` in `app/.env` points at the production server.
 - **iOS signing** needs the App Group `group.com.nandanvarma.replog` (registered) on `com.nandanvarma.replog` and `com.nandanvarma.replog.ExpoWidgetsTarget`, plus HealthKit on the app ID.

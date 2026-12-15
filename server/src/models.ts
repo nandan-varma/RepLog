@@ -1,3 +1,3 @@
-import { openai } from '@ai-sdk/openai';
+import { createOpenAI } from '@ai-sdk/openai';
 
-export const largeModel = () => openai(process.env.AI_LARGE_MODEL ?? 'gpt-5.6-terra');
+export const largeModel = (env: Env) => createOpenAI({ apiKey: env.OPENAI_API_KEY })(env.AI_LARGE_MODEL);

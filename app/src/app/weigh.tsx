@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
-import { Button, useToast } from 'heroui-native';
+import { useToast } from 'heroui-native';
 import { useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '@/components/ui';
 import { useLive } from '@/db/live';
 import { haptic } from '@/lib/haptics';
 import { getBodyWeights, saveBodyWeight } from '@/lib/health';
@@ -47,9 +48,7 @@ export default function Weigh() {
         />
         <Text className="text-title2 font-semibold text-muted">{unit}</Text>
       </View>
-      <Button size="lg" isDisabled={!(value > 0)} onPress={save}>
-        <Button.Label>Save to Health</Button.Label>
-      </Button>
+      <ActionButton size="lg" label="Save to Health" disabled={!(value > 0)} onPress={save} />
     </View>
   );
 }

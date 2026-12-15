@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
+import { createContext, use } from 'react';
 import { z } from 'zod';
 
 import { db } from '@/db';
-import { useLive } from '@/db/live';
 import { kv } from '@/db/schema';
 
 export const ACCENTS = {
@@ -43,6 +43,8 @@ export const settingsSchema = z.object({
   keepAwake: z.boolean().default(true),
   liveActivity: z.boolean().default(true),
   health: z.boolean().default(false),
+  /** Dev-only screenshot mode (see db/seed.ts): body weight comes from seeded data and HealthKit is never touched. */
+  demo: z.boolean().default(false),
   reminders: z
     .object({
       days: z.array(z.number().int().min(1).max(7)),
@@ -56,7 +58,6 @@ export const settingsSchema = z.object({
 export type Settings = z.infer<typeof settingsSchema>;
 export type Unit = Settings['unit'];
 
-export const DEFAULT_SETTINGS = settingsSchema.parse({});
 
 export async function getSettings(): Promise<Settings> {
   const [row] = await db.select().from(kv).where(eq(kv.key, 'settings'));
@@ -75,4 +76,11 @@ export async function updateSettings(patch: Partial<Settings>) {
   return next;
 }
 
-export const useSettings = () => useLive(getSettings, []) ?? DEFAULT_SETTINGS;
+/** Loaded once at the root (which renders nothing until then) and shared, so screens never see placeholder defaults. */
+export const SettingsContext = createContext<Settings | null>(null);
+
+export function useSettings() {
+  const settings = use(SettingsContext);
+  if (!settings) throw new Error('useSettings must be used below the root SettingsContext');
+  return settings;
+}

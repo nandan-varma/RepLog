@@ -1,3 +1,4 @@
+import { openBrowserAsync } from 'expo-web-browser';
 import { useToast } from 'heroui-native';
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -5,13 +6,14 @@ import Animated from 'react-native-reanimated';
 import { Glyph } from '@/components/glyph';
 import { MuscleMap } from '@/components/muscle-map';
 import { Screen, Tap } from '@/components/ui';
-import { PROGRAMS, type Program } from '@/data/programs';
+import { PROGRAMS, type Program, type ProgramEntry } from '@/data/programs';
 import { installProgram } from '@/db/actions';
 import { useLive } from '@/db/live';
 import { listRoutines } from '@/db/queries';
 import { useCatalog } from '@/lib/catalog';
 import { capitalize } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
+import { formatSeconds, isTimed } from '@/lib/measure';
 import { enterAt } from '@/lib/motion';
 
 export default function Programs() {
@@ -57,11 +59,16 @@ function ProgramCard({ program, index, installed }: { program: Program; index: n
       {program.days.map((day) => (
         <View key={day.name} className="gap-0.5">
           <Text className="text-subhead font-semibold text-foreground">{day.name}</Text>
-          <Text className="text-subhead leading-5 text-muted">
-            {day.exercises.map(([id, sets, reps]) => `${get(id).name} ${sets}×${reps}`).join('  ·  ')}
-          </Text>
+          <Text className="text-subhead leading-5 text-muted">{describeDay(day.exercises, get)}</Text>
         </View>
       ))}
+      <Text className="text-subhead leading-5 text-muted">
+        <Text className="font-semibold text-foreground">Progression: </Text>
+        {program.progression}
+      </Text>
+      <Tap onPress={() => openBrowserAsync(program.source)} className="self-start">
+        <Text className="text-footnote font-medium text-accent">Source</Text>
+      </Tap>
       {/* Tonal: a page of these stacked shouldn't be a wall of orange. */}
       <Tap
         disabled={installed}
@@ -73,6 +80,25 @@ function ProgramCard({ program, index, installed }: { program: Program; index: n
       </Tap>
     </Animated.View>
   );
+}
+
+/** "Squat 5×5  ·  Bench 3×5+"; a superset reads "Pushdown 3×10 + Lateral Raise 3×15". */
+function describeDay(entries: ProgramEntry[], get: (id: string) => { name: string; id: string; category: string }) {
+  const label = ([id, sets, n, options]: ProgramEntry) =>
+    `${get(id).name} ${sets}×${isTimed(get(id)) ? formatSeconds(n) : n}${options?.amrap ? '+' : ''}`;
+  const parts: string[] = [];
+  let group: ProgramEntry[] = [];
+  const flush = () => {
+    if (group.length) parts.push(group.map(label).join(' + '));
+    group = [];
+  };
+  for (const entry of entries) {
+    const id = entry[3]?.superset;
+    if (id === undefined || id !== group[0]?.[3]?.superset) flush();
+    group.push(entry);
+  }
+  flush();
+  return parts.join('  ·  ');
 }
 
 function Tag({ children }: { children: string }) {
