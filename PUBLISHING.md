@@ -24,7 +24,8 @@ If App Review sends a message, read it with `asc web review show --app 679576675
 |---|---|
 | Play Console | personal account `4753874692882477780`, app `4974573868153617064` |
 | Production | Locked until a closed test has had at least 12 opted-in testers for 14 days. This rule applies to all personal accounts and can't be skipped. |
-| Closed test | Track "Closed testing - Alpha" (API name `alpha`), 178 countries, tester lists "Friends" (3) and "Internal Testers" (1), feedback to contact@nandan.fyi |
+| Closed test | Track "Closed testing - Alpha" (API name `alpha`), 178 countries. Testers come from the Google Group replog-beta@googlegroups.com, which anyone can join. Feedback goes to contact@nandan.fyi. |
+| Beta page | https://replog.nandan.fyi/beta: join the group, opt in at https://play.google.com/apps/testing/com.nandanvarma.replog, install. Both Play badges on the site link there. |
 | Build | EAS build `385309b1-d235-4983-9c49-305e228a3cf2`, versionCode 7, signed with the EAS upload key (SHA-1 `C1:B8:6A…`). `app.json` blocks the unused `SYSTEM_ALERT_WINDOW` and external storage permissions. versionCode 6 (`86d23651`) is superseded. |
 | Upload key | The original upload key (SHA-1 `4B:43:71…`) came from a deleted 2025 EAS project and is gone. A reset to the EAS key was requested and becomes valid **2026-12-17 12:24 PM**. |
 | Scheduled | Automation `aut_27b6258250015dXqwxalLK2ZUZ` runs `eas submit -p android --profile production --latest` on 2026-12-17 at 2:00 PM Pacific and reports back |
@@ -35,11 +36,10 @@ If App Review sends a message, read it with `asc web review show --app 679576675
 
 ### Still to do on Android
 
-1. Recruit testers now. The 14 days only start once the release is live on the track, so get people ready to opt in.
+1. Share https://replog.nandan.fyi/beta with friends now. The opt-in step only works once the release is live on Dec 17, but people can join the group today.
 2. After Dec 17: confirm the scheduled submit succeeded, then send the app for review in Publishing overview if the API commit didn't already.
-3. Testers: add at least 8 more emails to a tester list, or switch the track to a Google Group, and share the opt-in link from the track's Testers tab. Keep at least 12 opted in for 14 days.
-4. Then apply for production in the Play Console dashboard (a short questionnaire about the test), and roll out version 7 or newer to production.
-5. Change the landing page Play caption from "Android: coming soon" (`server/src/pages.ts`) once the app is live.
+3. Once at least 12 testers have been opted in for 14 days, apply for production in the Play Console dashboard (a short questionnaire about the test), then roll out version 7 or newer to production.
+4. After production goes live: point the Play badges back to the store listing and drop "join the beta" in `server/src/pages.ts`.
 
 ## Website
 

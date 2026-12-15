@@ -52,9 +52,9 @@ const stores = `
     <a class="store-link" href="${appStore}">
       <img src="/media/app-store-badge.svg" width="132" height="44" alt="Download on the App Store">
     </a>
-    <a class="store-link" href="${playStore}">
+    <a class="store-link" href="/beta">
       <img src="/media/google-play-badge.svg" width="148" height="44" alt="Get it on Google Play">
-      <small>Android: coming soon</small>
+      <small>Android: join the beta</small>
     </a>
   </div>`;
 
@@ -181,6 +181,28 @@ export const homePage = () => layout(
   <script type="application/ld+json">${JSON.stringify(appSchema)}</script>`,
   '<a href="#features">Features</a><a href="#download">Download</a>',
 );
+
+const betaGroup = 'https://groups.google.com/g/replog-beta';
+const betaOptIn = 'https://play.google.com/apps/testing/com.nandanvarma.replog';
+
+export const betaPage = () =>
+  layout(
+    'Android beta - RepLog',
+    `
+    <main id="content" class="policy beta wrap">
+    <h1>RepLog for Android</h1>
+    <p>RepLog is in a closed beta on Google Play before its public Android release. Joining takes a minute and you get the full app, free.</p>
+    <ol class="steps">
+      <li><strong>Join the beta group</strong> with the Google account you use on your Android phone. No emails are sent to the group.<a class="button" href="${betaGroup}">Join the group</a></li>
+      <li><strong>Become a tester</strong> on Google Play with the same account.<a class="button" href="${betaOptIn}">Become a tester</a></li>
+      <li><strong>Install RepLog</strong> from Google Play. Please keep it installed for at least two weeks; that's what unlocks the public release.<a class="button" href="${playStore}">Open in Google Play</a></li>
+    </ol>
+    <p>The tester page can take a few minutes to recognise you after you join the group. Found a bug or have an idea? Email contact@nandan.fyi.</p>
+    <p>On iPhone? <a href="${appStore}">RepLog is on the App Store</a>.</p>
+    </main>
+  `,
+    '<meta name="description" content="Join the RepLog Android beta on Google Play.">',
+  );
 
 export const privacyPage = () =>
   layout(

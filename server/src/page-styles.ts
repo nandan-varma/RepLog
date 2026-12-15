@@ -103,6 +103,12 @@ export const pageStyles = `
   .policy h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.06; letter-spacing: -.05em; }
   .policy h2 { margin-top: 32px; font-size: 22px; }
   .policy p { margin-top: 14px; color: var(--muted); }
+  .steps { margin-top: 28px; padding-left: 1.3em; display: grid; gap: 22px; }
+  .steps li { color: var(--muted); padding-left: 4px; }
+  .steps li::marker { color: var(--accent); font-weight: 700; }
+  .steps strong { color: var(--text); }
+  .steps .button { display: block; width: fit-content; margin-top: 10px; padding: 10px 16px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); text-decoration: none; font-weight: 600; }
+  .steps .button:hover, .steps .button:focus-visible { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 
   @media (max-width: 840px) {
     .hero { grid-template-columns: 1fr; gap: 32px; padding-block: 43px 54px; }
