@@ -1,0 +1,45 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "copyright": "2026 Nandan Varma",
+    "categories": [
+      "HEALTH_AND_FITNESS",
+      "SPORTS"
+    ],
+    "info": {
+      "en-US": {
+        "title": "RepLog: Workout Tracker",
+        "subtitle": "Strength log, no account",
+        "description": "RepLog is a strength-training log built for the gym floor. Log a set in one tap, with your last session's weight and reps already filled in. It's free, has no ads and needs no account. Your workouts stay on your phone.\n\nLOG FASTER\n• One-tap set logging with previous-session values prefilled\n• Rest timer with a Lock Screen Live Activity\n• Warm-up sets, drop sets and failure sets, plus RPE\n• Supersets, and timed sets for holds and cardio\n• Plate calculator for loading the bar\n• 870+ exercises with photos and instructions, plus your own custom exercises\n\nSTART WITH A PROGRAM\nPick a popular free program for strength, muscle or general fitness, with barbell, dumbbell and bodyweight options, or build your own routines. Each program loads with its sets, reps and rest times, ready to follow.\n\nSEE YOUR PROGRESS\n• Weekly ring and streak\n• Recovery map that shows which muscles are ready to train\n• Personal records and estimated 1RM\n• Consistency heatmap and weekly volume\n• Muscles trained and body weight trend\n\nAI COACH\nAsk the coach to plan a routine, log sets, edit a workout or answer questions about your own training data. Anything destructive asks you first. Coach messages are sent to our server and an AI model (Cloudflare Workers AI) only when you use the coach. Nothing else leaves your phone.\n\nYOUR DATA STAYS YOURS\n• Workouts are stored on your device\n• Optional Apple Health: save workouts and read or write body weight\n• Export and import JSON backups\n• Import your history from Strong or Hevy CSV files\n• Export to a spreadsheet\n\nPrivacy policy: https://replog.nandan.fyi/privacy",
+        "keywords": [
+          "gym,lifting,weights,barbell,dumbbell,hypertrophy,powerlifting,routine,planner,sets,reps,1RM,5x5,PPL"
+        ],
+        "promoText": "Free, no ads, no account. Log a set in one tap, follow a proven program, and ask the AI coach to plan or edit your training. Your workouts stay on your phone.",
+        "privacyPolicyUrl": "https://replog.nandan.fyi/privacy",
+        "supportUrl": "https://replog.nandan.fyi",
+        "marketingUrl": "https://replog.nandan.fyi"
+      }
+    },
+    "advisory": {
+      "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+      "contests": "NONE",
+      "gambling": false,
+      "gamblingSimulated": "NONE",
+      "horrorOrFearThemes": "NONE",
+      "matureOrSuggestiveThemes": "NONE",
+      "medicalOrTreatmentInformation": "NONE",
+      "profanityOrCrudeHumor": "NONE",
+      "sexualContentGraphicAndNudity": "NONE",
+      "sexualContentOrNudity": "NONE",
+      "unrestrictedWebAccess": false,
+      "violenceCartoonOrFantasy": "NONE",
+      "violenceRealistic": "NONE",
+      "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+      "seventeenPlus": false
+    },
+    "release": {
+      "automaticRelease": false,
+      "phasedRelease": true
+    }
+  }
+}

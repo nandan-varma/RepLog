@@ -10,7 +10,8 @@
     "typecheck": "wrangler types && tsc --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.134",
+    "@ai-sdk/provider": "^4.0.40",
+    "agents": "^0.36.0",
     "ai": "^7.1.5",
     "replog-shared": "workspace:*",
     "zod": "^4.6.7"
