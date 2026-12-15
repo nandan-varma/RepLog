@@ -5,6 +5,10 @@
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
   "routes": [{ "pattern": "replog.nandan.fyi", "custom_domain": true }],
+  "assets": {
+    "directory": "./public",
+    "run_worker_first": ["/api/*"]
+  },
   // The coach model runs on Workers AI; local dev calls the real model through the binding.
   "ai": { "binding": "AI", "remote": true },
   "vars": {
@@ -12,11 +16,18 @@
     // Kill switch: "false" makes /api/chat answer 503 without calling the model.
     "COACH_ENABLED": "true"
   },
+  // Reports of coach replies (Play AI policy), kept 90 days via expirationTtl.
+  "kv_namespaces": [{ "binding": "REPORTS", "id": "eee092eea01b43d89e672a0daa80a7ae" }],
   "ratelimits": [
     {
       "name": "CHAT_LIMITER",
       "namespace_id": "4201",
       "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      "name": "REPORT_LIMITER",
+      "namespace_id": "4202",
+      "simple": { "limit": 5, "period": 60 }
     }
   ]
 }

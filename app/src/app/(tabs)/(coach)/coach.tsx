@@ -3,7 +3,7 @@ import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls, type
 import { fetch as expoFetch } from 'expo/fetch';
 import { useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -294,6 +294,29 @@ function Dot({ delay }: { delay: number }) {
   );
 }
 
+/** Store policy for AI apps: any reply can be reported from inside the app. Sends only the reply and a reason. */
+function reportReply(reply: string) {
+  void haptic.tap();
+  const send = (reason: 'inaccurate' | 'harmful' | 'other') =>
+    void expoFetch(`${API_URL}/api/report`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reply: reply.trim(), reason }),
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        void haptic.success();
+        Alert.alert('Thanks for reporting', 'We’ll review this reply.');
+      })
+      .catch(() => Alert.alert('Couldn’t send report', 'Check your connection and try again.'));
+  Alert.alert('Report this reply?', 'Only this reply and the reason are sent to us for review.', [
+    { text: 'Inaccurate or unsafe advice', onPress: () => send('inaccurate') },
+    { text: 'Offensive or harmful', onPress: () => send('harmful') },
+    { text: 'Something else', onPress: () => send('other') },
+    { text: 'Cancel', style: 'cancel' },
+  ]);
+}
+
 function Message({ message, streaming }: { message: UIMessage; streaming: boolean }) {
   const mine = message.role === 'user';
   return (
@@ -308,9 +331,16 @@ function Message({ message, streaming }: { message: UIMessage; streaming: boolea
               </Text>
             </View>
           ) : (
-            <View key={i} className="w-full pr-4">
+            <Pressable
+              key={i}
+              className="w-full pr-4"
+              disabled={streaming}
+              onLongPress={() => reportReply(part.text)}
+              accessibilityHint={streaming ? undefined : 'Long press to report this reply'}
+              accessibilityActions={streaming ? undefined : [{ name: 'longpress', label: 'Report reply' }]}
+              onAccessibilityAction={(e) => !streaming && e.nativeEvent.actionName === 'longpress' && reportReply(part.text)}>
               <Markdown text={part.text} streaming={streaming} />
-            </View>
+            </Pressable>
           );
         }
         // Lookups are noise once done; only changes the coach made (or failures) stay visible.

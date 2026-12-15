@@ -175,15 +175,24 @@ export async function seedDemoData() {
   await db.insert(kv).values({ key: DEMO_WEIGHTS_KEY, value }).onConflictDoUpdate({ target: kv.key, set: { value } });
 
   // Chats: saveChat stamps updatedAt itself, so save the older one first.
+  // The recap must agree with the Today ring, so count this week's seeded sessions.
+  const done = sessions.filter((s) => s.start >= monday).length;
+  const left = 4 - done;
   await saveChat('demo-week', [
     text('w1', 'user', 'How was my week?'),
     text(
       'w2',
       'assistant',
-      "Strong start: you've finished 2 of your 4 planned sessions. Bench hit 185 lb for 6 reps, a new best, and your squat is up 5 lb from last week. Two more sessions closes the ring.",
+      `${done ? `Strong start: ${done} of your 4 planned sessions are done.` : 'Fresh week: none of your 4 sessions logged yet.'} Bench hit 185 lb for 6 reps, a new best, and your squat is up 5 lb from last week. ${left ? `${left} more ${left === 1 ? 'session closes' : 'sessions close'} the ring.` : 'Weekly goal done, nice work.'}`,
     ),
     text('w3', 'user', 'What should I focus on in the next one?'),
     text('w4', 'assistant', 'Lower day is next. Keep the squat at the same weight and aim for all 4 sets of 6 before adding load.'),
+    text('w5', 'user', 'My bench has stalled, any tips?'),
+    text(
+      'w6',
+      'assistant',
+      'Three things to try for the next 3 weeks:\n\n- **Pause** the first rep of each set for a full second on your chest\n- Add **Incline Bench Press (Dumbbell)**, 3 sets of 8–10, on upper days\n- Hold the weight and add a rep each week before adding 5 lb',
+    ),
   ]);
   await saveChat('demo-deload', [
     text('d1', 'user', 'Plan my deload week'),

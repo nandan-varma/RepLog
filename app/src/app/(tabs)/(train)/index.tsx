@@ -342,7 +342,7 @@ function Widgets({ today }: { today: Today }) {
               <Text className="text-body font-semibold text-foreground" numberOfLines={1}>
                 {today.last.name}
               </Text>
-              <Text className="text-footnote text-muted" numberOfLines={1}>
+              <Text className="text-footnote text-muted" numberOfLines={2}>
                 {capitalize(formatAgo(today.last.startedAt))} · {formatDuration(today.last.endedAt!.getTime() - today.last.startedAt.getTime())}
                 {today.last.volume ? ` · ${formatCompact(toDisplay(today.last.volume, unit))} ${unit}` : ''}
               </Text>
