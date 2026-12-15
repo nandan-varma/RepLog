@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
 import { ListGroup, useThemeColor, useToast } from 'heroui-native';
 import { type ReactNode, useState } from 'react';
@@ -9,13 +10,13 @@ import { DateField } from '@/components/date-field';
 import { Glyph, type GlyphName } from '@/components/glyph';
 import { GlyphTile, Screen, Section, Segmented } from '@/components/ui';
 import { eraseAllData } from '@/db/actions';
-import { exportCsv, exportJson, importCsv, importJson } from '@/lib/backup';
+import { exportCsv, exportJson, type ImportResult, importCsv, importJson } from '@/lib/backup';
 import { formatRest } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { connectHealth, healthSupported } from '@/lib/health';
 import { scheduleReminders, weekdayName } from '@/lib/rest';
-import { ACCENTS, type Accent, type Settings, UNIT_DEFAULTS, updateSettings, useSettings } from '@/lib/settings';
-import { formatNumber, toDisplay } from '@/lib/units';
+import { ACCENTS, type Accent, type Settings, type Unit, UNIT_DEFAULTS, updateSettings, useSettings } from '@/lib/settings';
+import { formatNumber } from '@/lib/units';
 
 const PRIVACY_URL = `${process.env.EXPO_PUBLIC_API_URL}/privacy`;
 const LB = 0.45359237;
@@ -29,11 +30,22 @@ export default function SettingsScreen() {
     updateSettings(patch);
   };
 
-  const run = (label: string, fn: () => Promise<number | null | void>) => async () => {
+  const run = (label: string, fn: () => Promise<ImportResult | null | void>) => async () => {
     try {
-      const n = await fn();
-      if (n === null) return;
-      toast.show({ variant: 'success', label: typeof n === 'number' ? `Imported ${n} ${n === 1 ? 'workout' : 'workouts'}` : label });
+      const result = await fn();
+      if (result === null) return;
+      if (!result) return toast.show({ variant: 'success', label });
+      const parts = [
+        result.duplicateWorkouts ? `${result.duplicateWorkouts} already on this phone` : null,
+        result.routines ? `${result.routines} ${result.routines === 1 ? 'routine' : 'routines'} added` : null,
+        result.duplicateRoutines ? `${result.duplicateRoutines} identical ${result.duplicateRoutines === 1 ? 'routine' : 'routines'} skipped` : null,
+        result.notes === 'kept' ? 'Notes were kept' : result.notes === 'none' ? 'The file had no notes' : null,
+      ].filter(Boolean);
+      toast.show({
+        variant: 'success',
+        label: `Imported ${result.workouts} ${result.workouts === 1 ? 'workout' : 'workouts'}`,
+        description: parts.join(' · ') || undefined,
+      });
     } catch (e) {
       toast.show({ variant: 'danger', label: 'Something went wrong', description: (e as Error).message });
     }
@@ -49,13 +61,41 @@ export default function SettingsScreen() {
   const bars = s.unit === 'kg' ? [15, 20] : [35, 45];
   const allPlates = s.unit === 'kg' ? [25, 20, 15, 10, 5, 2.5, 1.25, 0.5] : [45, 35, 25, 10, 5, 2.5, 1.25];
   const toKg = (v: number) => (s.unit === 'kg' ? v : v * LB);
-  const owned = new Set(s.plates.map((p) => formatNumber(toDisplay(p, s.unit))));
+  // Option ids are plain numbers (String never localises); only labels go through formatNumber.
+  const id = (displayValue: number) => String(Math.round(displayValue * 100) / 100);
+  const stored = (kg: number) => id(s.unit === 'kg' ? kg : kg / LB);
+  const owned = new Set(s.plates.map(stored));
+  const togglePlate = (p: number) =>
+    updateSettings((cur) => {
+      const kg = cur.unit === 'kg' ? p : p * LB;
+      const has = cur.plates.some((x) => Math.abs(x - kg) < 0.001);
+      return { plates: has ? cur.plates.filter((x) => Math.abs(x - kg) >= 0.001) : [...cur.plates, kg] };
+    });
+
+  /** Strong files carry weights without a unit, so ask rather than assume the current setting. */
+  const askUnit = () =>
+    new Promise<Unit | null>((resolve) =>
+      Alert.alert(
+        'Weights in this file',
+        'Strong exports weights without a unit. Which unit did you use in Strong?',
+        [
+          { text: 'Kilograms (kg)', onPress: () => resolve('kg') },
+          { text: 'Pounds (lb)', onPress: () => resolve('lb') },
+          { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(null) },
+      ),
+    );
 
   const erase = () =>
-    Alert.alert('Erase everything?', 'All workouts, routines and settings on this phone will be deleted. Export a backup first if you might want them.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Erase', style: 'destructive', onPress: () => eraseAllData() },
-    ]);
+    Alert.alert(
+      'Erase everything?',
+      'All workouts, routines, settings and reminders on this phone will be deleted. Workouts and body weight already saved to Apple Health are not deleted; remove them in the Health app. Export a backup first if you might want your data.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Erase', style: 'destructive', onPress: () => eraseAllData().catch((e: Error) => toast.show({ variant: 'danger', label: 'Couldn’t erase', description: e.message })) },
+      ],
+    );
 
   return (
     <Screen contentContainerClassName="gap-8">
@@ -88,26 +128,29 @@ export default function SettingsScreen() {
         </Field>
         <Field label="Weight jumps" hint="Used when progressing and for warm-ups.">
           <Segmented
-            value={formatNumber(toDisplay(s.increment, s.unit))}
+            value={stored(s.increment)}
             onChange={(v) => save({ increment: toKg(Number(v)) })}
-            options={jumps.map((j) => [formatNumber(j), `${formatNumber(j)} ${s.unit}`])}
+            options={jumps.map((j) => [id(j), `${formatNumber(j)} ${s.unit}`])}
           />
         </Field>
         <Field label="Barbell">
           <Segmented
-            value={formatNumber(Math.round(toDisplay(s.barWeight, s.unit)))}
+            value={stored(s.barWeight)}
             onChange={(v) => save({ barWeight: toKg(Number(v)) })}
-            options={bars.map((b) => [formatNumber(b), `${b} ${s.unit}`])}
+            options={bars.map((b) => [id(b), `${b} ${s.unit}`])}
           />
         </Field>
         <Field label="Plates you have">
           <View className="flex-row flex-wrap gap-2">
             {allPlates.map((p) => {
-              const on = owned.has(formatNumber(p));
+              const on = owned.has(id(p));
               return (
                 <Pressable
                   key={p}
-                  onPress={() => save({ plates: on ? s.plates.filter((x) => formatNumber(toDisplay(x, s.unit)) !== formatNumber(p)) : [...s.plates, toKg(p)] })}
+                  onPress={() => {
+                    haptic.tap();
+                    togglePlate(p);
+                  }}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: on }}
                   className={`h-11 min-w-[52px] items-center justify-center rounded-full border px-3 ${on ? 'border-accent bg-accent/15' : 'border-transparent bg-surface'}`}
@@ -118,7 +161,13 @@ export default function SettingsScreen() {
             })}
           </View>
         </Field>
-        <Pressable onPress={() => save({ ...UNIT_DEFAULTS[s.unit] })} className="self-start px-1">
+        <Pressable
+          onPress={() => {
+            haptic.tap();
+            updateSettings((cur) => ({ ...UNIT_DEFAULTS[cur.unit] }));
+          }}
+          className="self-start px-1"
+        >
           <Text className="text-subhead font-medium text-accent">Reset gym setup</Text>
         </Pressable>
       </Section>
@@ -195,7 +244,7 @@ export default function SettingsScreen() {
           <Row glyph="share" label="Export backup" detail="JSON" onPress={run('Backup ready', exportJson)} />
           <Row glyph="list" label="Export spreadsheet" detail="CSV" onPress={run('Spreadsheet ready', exportCsv)} />
           <Row glyph="download" label="Import backup" onPress={run('Imported', importJson)} />
-          <Row glyph="swap" label="Import from Strong or Hevy" onPress={run('Imported', importCsv)} />
+          <Row glyph="swap" label="Import from Strong or Hevy" onPress={run('Imported', () => importCsv(askUnit))} />
         </ListGroup>
         <Text className="px-1 text-subhead text-muted">Everything stays on this phone unless you export it.</Text>
       </Section>
@@ -203,6 +252,7 @@ export default function SettingsScreen() {
       <Section title="About">
         <ListGroup>
           <Row glyph="lock" label="Privacy policy" onPress={() => openBrowserAsync(PRIVACY_URL)} />
+          <Row glyph="book" label="Credits" onPress={() => router.push('/credits')} />
           <Row glyph="info" label="Version" detail={Constants.expoConfig?.version} />
           <Row glyph="trash" label="Erase all data" danger onPress={erase} />
         </ListGroup>

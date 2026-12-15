@@ -42,7 +42,7 @@ export default function Onboarding() {
           <Feature glyph="bolt" text="Last session pre-fills every set" />
           <Feature glyph="chart" text="Records, trends and muscle maps" />
           <Feature glyph="sparkles" text="A coach that builds plans for you" />
-          <Feature glyph="lock" text="No account. Your data stays here." />
+          <Feature glyph="lock" text="No account. Nothing is sent unless you chat." />
         </View>
       ),
       actions: <ActionButton size="lg" label="Get started" onPress={() => setStep(1)} />,
@@ -69,7 +69,7 @@ export default function Onboarding() {
         <View className="gap-4">
           <Feature glyph="dumbbell" text="Workouts save to Health" />
           <Feature glyph="scale" text="Body weight comes from Health" />
-          <Feature glyph="lock" text="Nothing leaves your phone" />
+          <Feature glyph="lock" text="Health data stays on your phone" />
         </View>
       ),
       actions: (

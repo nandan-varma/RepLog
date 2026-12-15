@@ -9,6 +9,7 @@ import { useLive } from '@/db/live';
 import { haptic } from '@/lib/haptics';
 import { getBodyWeights, saveBodyWeight } from '@/lib/health';
 import { useSettings } from '@/lib/settings';
+import { notifyWeightSaved, useWeightVersion } from '@/lib/weight-events';
 import { formatNumber, fromDisplay, toDisplay } from '@/lib/units';
 
 /** Log body weight straight into Apple Health. */
@@ -16,7 +17,8 @@ export default function Weigh() {
   const { unit } = useSettings();
   const { toast } = useToast();
   const insets = useSafeAreaInsets();
-  const latest = useLive(() => getBodyWeights(1), []);
+  const version = useWeightVersion();
+  const latest = useLive(() => getBodyWeights(1), [version]);
   const [text, setText] = useState('');
   const placeholder = latest?.[0] ? formatNumber(toDisplay(latest[0].kg, unit)) : '0';
   const value = Number((text || placeholder).replace(',', '.'));
@@ -24,6 +26,7 @@ export default function Weigh() {
   const save = async () => {
     try {
       await saveBodyWeight(fromDisplay(value, unit));
+      notifyWeightSaved();
       haptic.success();
       toast.show({ variant: 'success', label: 'Saved to Apple Health' });
       router.back();

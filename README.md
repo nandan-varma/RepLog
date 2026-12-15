@@ -42,7 +42,7 @@ pnpm server   # wrangler dev, from server/
 
 Checks: `pnpm -r exec tsc --noEmit`, `pnpm --filter replog-app lint`, `pnpm --filter replog-app test`, `cd app && pnpm dlx expo-doctor`.
 
-Refresh the exercise dataset: `node app/scripts/update-exercises.mjs`.
+Refresh the exercise dataset: `node app/scripts/update-exercises.mjs`. Re-match the bundled illustrations (CC BY-SA, see `CREDITS.md`) with `--art-src <dir of shallow clones>`; manual matches live in `app/scripts/art/overrides.json`.
 
 Server config: `AI_LARGE_MODEL` is a var in `server/wrangler.jsonc`; the `OPENAI_API_KEY` secret goes in `server/.dev.vars` locally (see `.dev.vars.example`) and via `wrangler secret put OPENAI_API_KEY` in production.
 

@@ -3,6 +3,7 @@ import { Alert, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { Glyph } from '@/components/glyph';
+import { Line, Panel, SkeletonScreen } from '@/components/skeleton';
 import { Empty, Tap } from '@/components/ui';
 import { useLive } from '@/db/live';
 import { deleteChat, listChats } from '@/lib/chats';
@@ -13,7 +14,7 @@ import { enterAt, layout } from '@/lib/motion';
 /** Past coach conversations: tap to reopen, trash to delete. */
 export default function Chats() {
   const chats = useLive(listChats, []);
-  if (!chats) return null;
+  if (!chats) return <ChatsSkeleton />;
 
   const remove = (id: string, title: string) =>
     Alert.alert('Delete chat?', title, [
@@ -60,5 +61,19 @@ export default function Chats() {
         <Empty glyph="sparkles" title="No chats yet" />
       )}
     </Animated.ScrollView>
+  );
+}
+function ChatsSkeleton() {
+  return (
+    <SkeletonScreen>
+      <Panel className="overflow-hidden">
+        {[0, 1, 2, 3].map((i) => (
+          <View key={i} className="gap-0.5 py-3 pl-4 pr-2">
+            <Line size="body" width="70%" />
+            <Line size="footnote" width="30%" />
+          </View>
+        ))}
+      </Panel>
+    </SkeletonScreen>
   );
 }

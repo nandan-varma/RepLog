@@ -55,9 +55,14 @@ export async function syncRestAlerts({ endsAt, next, liveActivity, accent = '#FF
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const weekdayName = (day: number) => WEEKDAY_NAMES[day - 1];
 
+/** Cancels every scheduled training reminder (ids `reminder-1` … `reminder-7`). */
+export async function cancelReminders() {
+  for (let day = 1; day <= 7; day++) await Notifications.cancelScheduledNotificationAsync(`reminder-${day}`);
+}
+
 /** Replaces training reminders. `days` uses 1 = Sunday … 7 = Saturday. */
 export async function scheduleReminders(reminders: { days: number[]; hour: number; minute: number } | null) {
-  for (let day = 1; day <= 7; day++) await Notifications.cancelScheduledNotificationAsync(`reminder-${day}`);
+  await cancelReminders();
   if (!reminders || !(await allowNotifications())) return;
   for (const weekday of reminders.days) {
     await Notifications.scheduleNotificationAsync({

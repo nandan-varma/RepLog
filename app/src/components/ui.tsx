@@ -105,7 +105,7 @@ export function ActionButton({ onPress, ...pill }: Parameters<typeof ActionPill>
 }
 
 /** A big number with a small caption; tabular digits so values don't jiggle as they tick. */
-export function Stat({ label, value, glyph, className }: { label: string; value: string; glyph?: GlyphName; className?: string }) {
+export function Stat({ label, value, unit, glyph, className }: { label: string; value: string; unit?: string; glyph?: GlyphName; className?: string }) {
   return (
     <View className={`min-w-0 gap-0.5 ${className ?? ''}`}>
       <View className="flex-row items-center gap-1">
@@ -114,8 +114,10 @@ export function Stat({ label, value, glyph, className }: { label: string; value:
           {label}
         </Text>
       </View>
+      {/* The unit rides small after the value, so labels stay one short word and never crowd the edge. */}
       <Text className="text-title2 font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }} numberOfLines={1} adjustsFontSizeToFit>
         {value}
+        {unit ? <Text className="text-subhead font-semibold text-muted"> {unit}</Text> : null}
       </Text>
     </View>
   );

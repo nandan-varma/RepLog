@@ -21,24 +21,23 @@ import {
 import { getActiveWorkout, getExerciseSets, getWorkout, listRoutines, listWorkouts } from '@/db/queries';
 import type { Catalog } from '@/lib/catalog';
 import { formatDay, formatDuration } from '@/lib/format';
-import { getBodyWeights, saveBodyWeight } from '@/lib/health';
 import { getSettings, updateSettings } from '@/lib/settings';
 import { computeStats } from '@/lib/stats';
 import { formatSeconds } from '@/lib/measure';
 import { formatSet, fromDisplay, oneRepMax, toDisplay } from '@/lib/units';
 
-const confirm = (title: string, message?: string) =>
+const confirm = (title: string, message?: string, action = 'Yes') =>
   new Promise<boolean>((resolve) =>
     Alert.alert(title, message, [
       { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-      { text: 'Yes', style: 'destructive', onPress: () => resolve(true) },
+      { text: action, style: 'destructive', onPress: () => resolve(true) },
     ]),
   );
 
 /** Tools that change data, shown prominently in the chat. */
 export const WRITE_TOOLS = new Set<AgentToolName>([
   'install_program', 'create_routine', 'update_routine', 'delete_routine', 'start_workout', 'add_exercises', 'log_sets',
-  'finish_workout', 'discard_workout', 'edit_workout', 'delete_workout', 'update_settings', 'create_exercise', 'log_body_weight',
+  'finish_workout', 'discard_workout', 'edit_workout', 'delete_workout', 'update_settings', 'create_exercise',
 ]);
 
 export const TOOL_LABELS: Record<AgentToolName, string> = {
@@ -61,8 +60,6 @@ export const TOOL_LABELS: Record<AgentToolName, string> = {
   delete_workout: 'Deleted workout',
   update_settings: 'Updated settings',
   create_exercise: 'Created exercise',
-  get_body_weight: 'Read body weight',
-  log_body_weight: 'Saved body weight',
   open_screen: 'Opened screen',
 };
 
@@ -161,6 +158,11 @@ export async function runTool(name: string, rawInput: unknown, catalog: Catalog)
     }
     case 'update_routine': {
       const { routineId, name: n, exercises } = args('update_routine');
+      if (exercises) {
+        const routine = (await listRoutines()).find((r) => r.id === routineId);
+        if (!routine) throw new Error('Routine not found.');
+        if (!(await confirm(`Replace the exercises in “${routine.name}”?`, 'Its current exercises will be overwritten.', 'Replace'))) return 'The user declined.';
+      }
       await updateRoutine(routineId, { name: n, exercises: exercises ? plan(exercises) : undefined });
       return 'Updated.';
     }
@@ -186,8 +188,16 @@ export async function runTool(name: string, rawInput: unknown, catalog: Catalog)
       await logSets(w!.id, exerciseId(id), sets.map((x) => ({ ...x, weight: kg(x.weight) })));
       return 'Logged in the current workout.';
     }
-    case 'finish_workout':
-      return (await finishWorkout((await active()).id)) ? 'Finished and saved.' : 'Nothing was logged, so the empty workout was removed.';
+    case 'finish_workout': {
+      const w = await active();
+      const all = w.exercises.flatMap((e) => e.sets);
+      const open = all.filter((x) => !x.done).length;
+      // Finishing drops every unchecked set (and the whole workout if nothing was checked), so ask first.
+      if (open > 0 && !(await confirm('Finish the workout?', `${open} unchecked ${open === 1 ? 'set' : 'sets'} will be removed.`, 'Finish'))) return 'The user declined.';
+      const result = await finishWorkout(w.id);
+      if (result.removed) return 'Nothing was logged, so the empty workout was removed.';
+      return result.healthError ? `Finished and saved. Apple Health sync failed: ${result.healthError}` : 'Finished and saved.';
+    }
     case 'discard_workout': {
       const w = await active();
       if (!(await confirm('Discard the current workout?'))) return 'The user declined.';
@@ -221,11 +231,6 @@ export async function runTool(name: string, rawInput: unknown, catalog: Catalog)
       return 'Saved.';
     case 'create_exercise':
       return { exerciseId: await createCustomExercise(args('create_exercise')) };
-    case 'get_body_weight':
-      return (await getBodyWeights(10)).map((b) => ({ date: formatDay(b.date), weight: `${toDisplay(b.kg, s.unit)} ${s.unit}` }));
-    case 'log_body_weight':
-      await saveBodyWeight(fromDisplay(args('log_body_weight').weight, s.unit));
-      return 'Saved to Apple Health.';
     case 'open_screen': {
       const { screen, id } = args('open_screen');
       const routes = {

@@ -7,16 +7,18 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { AgentToolName } from 'replog-shared';
+import { type AgentToolName, agentTools } from 'replog-shared';
 
 import { Glass } from '@/components/glass';
 import { Glyph } from '@/components/glyph';
 import { Markdown } from '@/components/markdown';
+import { Line, SkeletonScreen } from '@/components/skeleton';
 import { IconButton, TopBar, TopFade } from '@/components/top-bar';
 import { Tap } from '@/components/ui';
 import { useLive } from '@/db/live';
 import { runTool, TOOL_LABELS, WRITE_TOOLS } from '@/lib/agent';
 import { useCatalog } from '@/lib/catalog';
+import { ensureCoachNotice } from '@/lib/coach-notice';
 import { getChat, listChats, newChatId, saveChat } from '@/lib/chats';
 import { haptic } from '@/lib/haptics';
 import { enter, enterAt } from '@/lib/motion';
@@ -27,6 +29,37 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL;
 /** iOS 26 tab bar accessory metrics, so the composer is the third matching pill in the stack. */
 const PILL = { inset: 21.33, height: 46.67, gap: 7.67 };
 
+/** Recent window sent to the server: bounded by count and size, never splitting a message (a tool call and its result live in one message). */
+const MAX_SENT_MESSAGES = 30;
+const MAX_SENT_BYTES = 96 * 1024;
+
+function boundHistory(all: UIMessage[]): UIMessage[] {
+  // Tools that no longer exist (older chats) would be rejected by the server.
+  const known = all
+    .map((m) => ({ ...m, parts: m.parts.filter((p) => !p.type.startsWith('tool-') || p.type.slice(5) in agentTools) }))
+    .filter((m) => m.parts.length > 0);
+  const kept: UIMessage[] = [];
+  let bytes = 0;
+  for (let i = known.length - 1; i >= 0 && kept.length < MAX_SENT_MESSAGES; i--) {
+    bytes += JSON.stringify(known[i]).length;
+    if (kept.length > 0 && bytes > MAX_SENT_BYTES) break; // the latest message is always sent
+    kept.unshift(known[i]);
+  }
+  while (kept.length > 1 && kept[0].role !== 'user') kept.shift();
+  return kept;
+}
+
+/** The server answers with { error } and a friendly sentence; the transport surfaces that body as the message. */
+function errorText(e: Error): string {
+  try {
+    const { error } = JSON.parse(e.message) as { error?: unknown };
+    if (typeof error === 'string' && error) return error;
+  } catch {
+    // not a server error body
+  }
+  return 'Could not reach the coach. Check your connection and try again.';
+}
+
 /** Short, tappable starters; each is something the coach can act on with its tools. */
 const SUGGESTIONS = ['What should I train today?', 'How was my week?', 'Plan a 3-day split', 'Which muscles am I skipping?'];
 
@@ -36,7 +69,6 @@ async function context() {
     `Today is ${new Date().toDateString()}.`,
     s.name ? `The user's name is ${s.name}.` : '',
     `Weights are in ${s.unit}. Default rest is ${s.restSeconds}s. Goal: ${s.goal}. Weekly goal: ${s.weeklyGoal} workouts.`,
-    'Be brief: answer in one to three short sentences or a short list, unless the user asks for detail. No preamble.',
   ].join(' ');
 }
 
@@ -59,7 +91,7 @@ export default function CoachScreen() {
     };
   }, [params.chat, params.prompt]);
 
-  if (!chatId || !initial) return null;
+  if (!chatId || !initial) return <CoachSkeleton />;
   return (
     <Conversation
       key={chatId}
@@ -74,13 +106,25 @@ export default function CoachScreen() {
   );
 }
 
+/** Opening the latest conversation is one local read; if it is slow, hint at a reply rather than a blank page. */
+function CoachSkeleton() {
+  return (
+    <SkeletonScreen className="gap-3">
+      <View className="min-h-11 justify-center" />
+      <Line size="body" width="85%" />
+      <Line size="body" width="70%" />
+      <Line size="body" width="40%" />
+    </SkeletonScreen>
+  );
+}
+
 function Conversation({ id, initial, prompt, onNew }: { id: string; initial: UIMessage[]; prompt?: string; onNew: () => void }) {
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(prompt ?? '');
   const [viewport, setViewport] = useState(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const sentPrompt = useRef<string | undefined>(undefined);
+  const shownPrompt = useRef<string | undefined>(prompt);
   const chats = useLive(listChats, []);
 
   const { messages, sendMessage, addToolOutput, status, stop, error, clearError } = useChat({
@@ -89,7 +133,7 @@ function Conversation({ id, initial, prompt, onNew }: { id: string; initial: UIM
     transport: new DefaultChatTransport({
       api: `${API_URL}/api/chat`,
       fetch: expoFetch as unknown as typeof globalThis.fetch,
-      prepareSendMessagesRequest: async ({ messages: m }) => ({ body: { messages: m, context: await context() } }),
+      prepareSendMessagesRequest: async ({ messages: m }) => ({ body: { messages: boundHistory(m), context: await context() } }),
     }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
     async onToolCall({ toolCall }) {
@@ -108,20 +152,21 @@ function Conversation({ id, initial, prompt, onNew }: { id: string; initial: UIM
   const busy = status === 'submitted' || status === 'streaming';
   const canSend = !!draft.trim();
 
-  const send = (text: string) => {
+  const send = async (text: string) => {
     const t = text.trim();
     if (!t || busy) return;
+    if (!(await ensureCoachNotice())) return;
     haptic.light();
     clearError();
     setDraft('');
     sendMessage({ text: t });
   };
 
+  // A deep link only fills the composer; the user decides whether to send it.
   useEffect(() => {
-    if (!prompt || sentPrompt.current === prompt) return;
-    sentPrompt.current = prompt;
-    send(prompt);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- send once per prompt
+    if (!prompt || shownPrompt.current === prompt) return;
+    shownPrompt.current = prompt;
+    setDraft(prompt);
   }, [prompt]);
 
   const empty = messages.length === 0;
@@ -175,7 +220,7 @@ function Conversation({ id, initial, prompt, onNew }: { id: string; initial: UIM
           {busy && !replying ? <Thinking /> : null}
           {error ? (
             <Pressable onPress={clearError} className="rounded-2xl bg-danger/12 p-3">
-              <Text className="text-subhead text-danger">{error.message}</Text>
+              <Text className="text-subhead text-danger">{errorText(error)}</Text>
             </Pressable>
           ) : null}
         </ScrollView>
@@ -186,7 +231,7 @@ function Conversation({ id, initial, prompt, onNew }: { id: string; initial: UIM
           <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 px-5">
             {SUGGESTIONS.map((s, i) => (
               <Animated.View key={s} entering={enterAt(i + 1)}>
-                <Tap onPress={() => send(s)} className="h-9 justify-center rounded-full border border-accent/40 bg-accent/10 px-3.5">
+                <Tap onPress={() => void send(s)} className="h-9 justify-center rounded-full border border-accent/40 bg-accent/10 px-3.5">
                   <Text className="text-subhead font-medium text-accent">{s}</Text>
                 </Tap>
               </Animated.View>
@@ -201,6 +246,7 @@ function Conversation({ id, initial, prompt, onNew }: { id: string; initial: UIM
             onChangeText={setDraft}
             placeholder="Message your coach"
             multiline
+            maxLength={4000}
             accessibilityLabel="Message"
             className="min-w-0 flex-1 text-foreground"
             style={{ fontSize: 17, lineHeight: 22, paddingTop: 8, paddingBottom: 8, maxHeight: 120 }}
@@ -209,7 +255,7 @@ function Conversation({ id, initial, prompt, onNew }: { id: string; initial: UIM
           <View style={{ width: PILL.height - 8, height: PILL.height - 8 }}>
             <Tap
               label={busy ? 'Stop' : 'Send'}
-              onPress={() => (busy ? stop() : send(draft))}
+              onPress={() => (busy ? stop() : void send(draft))}
               disabled={!busy && !canSend}
               className={`h-full w-full items-center justify-center rounded-full ${busy || canSend ? 'bg-accent' : 'bg-default'}`}
             >

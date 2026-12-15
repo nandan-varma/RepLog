@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import type { Exercise } from 'replog-shared';
 
 import { equipmentLabel, muscleLabel } from '@/data/exercise-names';
-import { EQUIPMENT, MUSCLES, useCatalog } from '@/lib/catalog';
+import { EQUIPMENT, isBrowsable, MUSCLES, useCatalog } from '@/lib/catalog';
 import { haptic } from '@/lib/haptics';
 
 import { ExerciseThumb } from './exercise-thumb';
@@ -23,18 +23,23 @@ interface Props {
   header?: ReactElement;
 }
 
-/** Searchable, filterable exercise list; recent picks float to the top when not searching. */
+/**
+ * Searchable, filterable exercise list; recent picks float to the top when not searching. Without a query it lists
+ * exercises with a demo plus the core lifts; searching, or the "All exercises" chip, covers the whole catalog.
+ */
 export function ExerciseList({ query, selected, recent = [], onPress, onCreate, bottomInset = 0, insetTop = true, header }: Props) {
   const { search, get } = useCatalog();
   const [muscle, setMuscle] = useState<string | null>(null);
   const [equipment, setEquipment] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   const results = useMemo(() => {
-    const found = search(query, { muscle, equipment });
+    const all = search(query, { muscle, equipment });
+    const found = query.trim() || showAll ? all : all.filter(isBrowsable);
     if (query.trim() || muscle || equipment || !recent.length) return found;
     const recentSet = new Set(recent);
     return [...recent.map(get), ...found.filter((e) => !recentSet.has(e.id))];
-  }, [search, get, query, muscle, equipment, recent]);
+  }, [search, get, query, muscle, equipment, recent, showAll]);
 
   const q = query.trim();
   const canCreate = onCreate && q.length >= 2 && !results.some((e) => e.name.toLowerCase() === q.toLowerCase());
@@ -71,6 +76,17 @@ export function ExerciseList({ query, selected, recent = [], onPress, onCreate, 
         <View className="gap-2 pb-1">
           {header}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 px-4 py-1">
+            <Chip
+              size="md"
+              variant={showAll ? 'primary' : 'secondary'}
+              color={showAll ? 'accent' : 'default'}
+              onPress={() => {
+                haptic.tap();
+                setShowAll(!showAll);
+              }}
+            >
+              <Chip.Label>All exercises</Chip.Label>
+            </Chip>
             <Menu>
               <Menu.Trigger asChild>
                 <Chip size="md" variant={equipment ? 'primary' : 'secondary'} color={equipment ? 'accent' : 'default'}>
@@ -118,7 +134,7 @@ export function ExerciseList({ query, selected, recent = [], onPress, onCreate, 
       renderItem={({ item, index }) => (
         <>
           {recentCount && index === recentCount ? (
-            <Text className="px-5 pb-1 pt-4 text-footnote font-semibold uppercase tracking-wide text-muted">All exercises</Text>
+            <Text className="px-5 pb-1 pt-4 text-footnote font-semibold uppercase tracking-wide text-muted">{showAll ? 'All exercises' : 'Exercises'}</Text>
           ) : null}
           <ExerciseRow exercise={item} selected={selected?.includes(item.id)} onPress={() => onPress(item)} />
         </>

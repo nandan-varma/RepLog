@@ -6,6 +6,7 @@ import { TrendChart } from '@/components/charts';
 import { ExerciseDemo } from '@/components/exercise-thumb';
 import { Glyph } from '@/components/glyph';
 import { exerciseMuscles, MuscleMap } from '@/components/muscle-map';
+import { Line, Pending, Panel } from '@/components/skeleton';
 import { Screen, Section, Stat } from '@/components/ui';
 import { useLive } from '@/db/live';
 import { type ExerciseSet, getExerciseSets } from '@/db/queries';
@@ -114,6 +115,12 @@ export default function ExerciseScreen() {
           </View>
         ) : null}
 
+        {rows === undefined ? (
+          <Pending>
+            <RecordsSkeleton />
+          </Pending>
+        ) : null}
+
         {stats.list.length ? (
           <Section title="Records">
             <View className="flex-row flex-wrap gap-3">
@@ -176,6 +183,22 @@ export default function ExerciseScreen() {
         ) : null}
       </Screen>
     </>
+  );
+}
+
+/** The data-dependent part of the page while this exercise's sets load; the name, art and muscles come from the catalog instantly. */
+function RecordsSkeleton() {
+  return (
+    <View className="gap-3">
+      <View className="px-1">
+        <Line size="title3" width="30%" />
+      </View>
+      <View className="flex-row flex-wrap gap-3">
+        {[0, 1, 2, 3].map((i) => (
+          <Panel key={i} className="h-20 min-w-[45%] flex-1" />
+        ))}
+      </View>
+    </View>
   );
 }
 

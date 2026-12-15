@@ -22,7 +22,7 @@ export default function ExercisesScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search 870+ exercises"
+            placeholder="Search exercises"
             returnKeyType="search"
             autoCorrect={false}
             accessibilityLabel="Search exercises"

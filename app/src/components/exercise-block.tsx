@@ -11,8 +11,8 @@ import { muscleLabel } from '@/data/exercise-names';
 import { useCatalog } from '@/lib/catalog';
 import { formatRest } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
-import { isTimed } from '@/lib/measure';
-import { enter, layout } from '@/lib/motion';
+import { isTimed, setIsTimed } from '@/lib/measure';
+import { enter, enterAt, layout } from '@/lib/motion';
 import type { Unit } from '@/lib/settings';
 import { formatWeight } from '@/lib/units';
 
@@ -30,12 +30,17 @@ interface Props {
   /** The last exercise can't start a superset: there's nothing after it. */
   isLast: boolean;
   onPr?: (exerciseId: string, set: WorkoutSet) => void;
+  /** Position in a staggered entrance; leave 0 for a block added on its own. */
+  index?: number;
 }
 
-export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr }: Props) {
+export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr, index = 0 }: Props) {
   const info = useCatalog().get(exercise.exerciseId);
   const timed = isTimed(info);
   const last = useLive(() => (live ? getLastSession(exercise.exerciseId) : Promise.resolve([])), [exercise.exerciseId, live]);
+  // A set keeps the measure it was logged in, so an exercise reclassified since can show both.
+  const measures = new Set(exercise.sets.map((s) => setIsTimed(s, timed)));
+  const measureLabel = measures.size > 1 ? 'Reps / Time' : measures.has(true) ? 'Time' : measures.has(false) ? 'Reps' : timed ? 'Time' : 'Reps';
   const [editingNote, setEditingNote] = useState(false);
   const [note, setNote] = useState(exercise.notes);
 
@@ -66,7 +71,7 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr }
     });
 
   return (
-    <Animated.View entering={enter} layout={layout} className="flex-row">
+    <Animated.View entering={enterAt(index)} layout={layout} className="flex-row">
       {inSuperset ? (
         <View className={`mr-2 w-1 rounded-full bg-accent ${inSuperset === 'first' ? 'mt-4' : ''} ${inSuperset === 'last' ? 'mb-4' : ''}`} />
       ) : null}
@@ -177,8 +182,8 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr }
           <Text className="w-9 text-center text-caption2 font-semibold uppercase text-muted">Set</Text>
           {live ? <Text className="flex-[1.3] text-center text-caption2 font-semibold uppercase text-muted">Previous</Text> : null}
           <Text className="flex-1 text-center text-caption2 font-semibold uppercase text-muted">{unit}</Text>
-          <Text className="flex-1 text-center text-caption2 font-semibold uppercase text-muted">{timed ? 'Time' : 'Reps'}</Text>
-          {live ? <View className="w-11 items-center"><Glyph name="check" size={12} tone="muted" /></View> : null}
+          <Text className="flex-1 text-center text-caption2 font-semibold uppercase text-muted">{measureLabel}</Text>
+          <View className="w-11 items-center"><Glyph name="check" size={12} tone="muted" /></View>
         </View>
 
         <View className="gap-1">

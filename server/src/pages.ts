@@ -49,9 +49,12 @@ export const privacyPage = () =>
     'Privacy Policy - RepLog',
     `
     <h1>Privacy Policy</h1>
-    <p>RepLog does not require an account and does not store your workout data on any server. All workouts, sets, and history live only on your device.</p>
-    <h2>AI features</h2>
-    <p>When you chat with the coach, your messages, your name, units and today’s date, plus only the workout details the coach looks up to answer you (for example your recent workouts or one exercise’s history), are sent to our server, which runs on Cloudflare. There they are processed by an AI model on Cloudflare Workers AI to generate a response. We do not store this data beyond processing the request. Cloudflare states that it does not use content processed by Workers AI to train AI models.</p>
+    <p>RepLog does not require an account and does not store your workout data on any server. Your workouts, sets and history live on your device. The only data that leaves it is what is sent when you use the AI coach, described below.</p>
+    <h2>AI coach</h2>
+    <p>When you send a message to the coach, the following is sent to our server, which runs on Cloudflare: your messages and the recent conversation, your name (if you set one), your units, goal and today&rsquo;s date, and the workout details the coach looks up on your phone to answer you (for example your recent workouts, routines or one exercise&rsquo;s history). Cloudflare Workers AI processes this to generate the reply. We do not store it after the request is complete, and we do not use it for advertising or tracking. Cloudflare states that it does not use content processed by Workers AI to train AI models. Your conversations are saved only on your device, and you can delete them there.</p>
+    <p>The first time you use the coach, the app tells you this before anything is sent. If you never use the coach, none of this is sent.</p>
+    <h2>Apple Health</h2>
+    <p>If you turn on Apple Health, RepLog saves your workouts to Health and shows your body weight from Health. Apple Health data stays on your device. It is never sent to our server or to the AI coach.</p>
     <h2>Contact</h2>
     <p>Questions: contact@nandan.fyi</p>
   `,

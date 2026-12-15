@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -7,8 +8,10 @@ import { Bars, TrendChart } from '@/components/charts';
 import { Glyph } from '@/components/glyph';
 import { Heatmap } from '@/components/heatmap';
 import { MuscleMap } from '@/components/muscle-map';
+import { Line, Panel, SkeletonScreen, WorkoutRowBone } from '@/components/skeleton';
+import { Ticker } from '@/components/ticker';
 import { TopFade } from '@/components/top-bar';
-import { Empty, Screen, Section, Stat, Tap } from '@/components/ui';
+import { Empty, Screen, Section, Tap } from '@/components/ui';
 import { useLive } from '@/db/live';
 import { listWorkouts } from '@/db/queries';
 import { muscleLabel } from '@/data/exercise-names';
@@ -17,17 +20,19 @@ import { formatDay } from '@/lib/format';
 import { getBodyWeights, healthSupported } from '@/lib/health';
 import { enter } from '@/lib/motion';
 import { useSettings } from '@/lib/settings';
+import { useWeightVersion } from '@/lib/weight-events';
 import { computeStats } from '@/lib/stats';
 import { formatCompact, formatNumber, toDisplay } from '@/lib/units';
 
 export default function ProgressScreen() {
   const catalog = useCatalog();
   const { unit, health } = useSettings();
+  const weightVersion = useWeightVersion();
   const stats = useLive(() => computeStats(catalog.get), [catalog]);
   const recent = useLive(() => listWorkouts(3), []);
-  const weights = useLive(() => (health ? getBodyWeights(60) : Promise.resolve([])), [health]);
+  const weights = useLive(() => (health ? getBodyWeights(60) : Promise.resolve([])), [health, weightVersion]);
 
-  if (!stats || !recent) return null;
+  if (!stats || !recent) return <ProgressSkeleton />;
   if (!stats.totalWorkouts) {
     return (
       <Screen>
@@ -42,10 +47,13 @@ export default function ProgressScreen() {
   return (
     <>
     <Screen contentContainerClassName="pt-1">
-      <Animated.View entering={enter} className="flex-row gap-3">
-        <Tile glyph="dumbbell" label="Workouts" value={String(stats.totalWorkouts)} />
-        <Tile glyph="clock" label="Hours" value={formatNumber(Math.round(stats.totalHours * 10) / 10)} />
-        <Tile glyph="chart" label={`Volume ${unit}`} value={formatCompact(toDisplay(stats.totalVolume, unit))} />
+      {/* One summary card in three centred columns: each value gets the full column, labels stay short. */}
+      <Animated.View entering={enter} className="flex-row rounded-3xl bg-surface py-4" style={{ borderCurve: 'continuous' }}>
+        <Total value={String(stats.totalWorkouts)} label="Workouts" />
+        <View className="w-px self-stretch bg-border/60" />
+        <Total value={formatNumber(Math.round(stats.totalHours * 10) / 10)} label="Hours" />
+        <View className="w-px self-stretch bg-border/60" />
+        <Total value={formatCompact(toDisplay(stats.totalVolume, unit))} label={`${unit} lifted`} />
       </Animated.View>
 
       <Section title="Consistency">
@@ -119,10 +127,40 @@ export default function ProgressScreen() {
   );
 }
 
-function Tile({ glyph, label, value }: { glyph: 'clock' | 'chart' | 'dumbbell'; label: string; value: string }) {
+/** Mirrors the page: stat tiles, consistency heatmap, weekly volume, recent workouts. */
+function ProgressSkeleton() {
+  const section = (title: `${number}%`, body: ReactNode) => (
+    <View className="gap-3">
+      <View className="px-1">
+        <Line size="title3" width={title} />
+      </View>
+      {body}
+    </View>
+  );
   return (
-    <View className="flex-1 rounded-3xl bg-surface p-4">
-      <Stat glyph={glyph} label={label} value={value} />
+    <SkeletonScreen className="-mt-1 gap-6">
+      <View className="flex-row gap-3">
+        <Panel className="h-[88px] flex-1" />
+      </View>
+      {section('45%', <Panel className="h-36" />)}
+      {section('55%', <Panel className="h-[184px]" />)}
+      {section('40%', (
+        <View className="gap-2">
+          <WorkoutRowBone />
+          <WorkoutRowBone />
+        </View>
+      ))}
+    </SkeletonScreen>
+  );
+}
+
+function Total({ value, label }: { value: string; label: string }) {
+  return (
+    <View className="min-w-0 flex-1 items-center gap-0.5 px-2">
+      <Ticker value={value} rollOnMount className="text-title1 font-bold text-accent" />
+      <Text className="text-footnote font-medium text-muted" numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }

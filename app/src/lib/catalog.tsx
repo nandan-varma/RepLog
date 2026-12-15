@@ -3,16 +3,14 @@ import Fuse from 'fuse.js';
 import { createContext, type ReactNode, use, useMemo } from 'react';
 import type { Exercise } from 'replog-shared';
 
+import { CORE_UNILLUSTRATED } from '@/data/core-exercises';
 import { nameExercises } from '@/data/exercise-names';
 import raw from '@/data/exercises.json';
 import { db } from '@/db';
 import { useLive } from '@/db/live';
 import { customExercises } from '@/db/schema';
 
-const IMAGE_BASE = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
-export const imageUrl = (path: string) => `${IMAGE_BASE}${path}`;
-
-type CatalogExercise = Exercise & { aliases?: string[] };
+type CatalogExercise = Exercise & { aliases?: string[]; measure?: 'reps' | 'time' };
 
 // The one place display names are applied, so lists, workouts, the coach and exports all agree. Ids are untouched.
 const naming = nameExercises(raw as Exercise[]);
@@ -29,7 +27,9 @@ export const EQUIPMENT = [
   'barbell', 'dumbbell', 'cable', 'machine', 'body only', 'kettlebells', 'bands', 'e-z curl bar', 'other',
 ] as const;
 
-const fromCustom = (c: typeof customExercises.$inferSelect): Exercise => ({
+type CustomRow = typeof customExercises.$inferSelect;
+
+const fromCustom = (c: CustomRow): CatalogExercise => ({
   id: c.id,
   name: c.name,
   category: 'strength',
@@ -40,10 +40,16 @@ const fromCustom = (c: typeof customExercises.$inferSelect): Exercise => ({
   primaryMuscles: c.muscle ? [c.muscle] : [],
   secondaryMuscles: [],
   instructions: [],
-  images: [],
+  art: null,
+  measure: c.measure,
 });
 
 export const isCustom = (id: string) => id.startsWith('custom:');
+
+const CORE = new Set(CORE_UNILLUSTRATED);
+
+/** What the exercise browser lists by default: illustrated, custom, or a core lift. Search always covers everything. */
+export const isBrowsable = (e: Exercise) => isCustom(e.id) || e.art !== null || CORE.has(e.id);
 
 export interface Filters {
   muscle?: string | null;
@@ -52,11 +58,11 @@ export interface Filters {
 
 export interface Catalog {
   all: CatalogExercise[];
-  get: (id: string) => Exercise;
+  get: (id: string) => CatalogExercise;
   search: (query: string, filters?: Filters) => Exercise[];
 }
 
-export function buildCatalog(custom: (typeof customExercises.$inferSelect)[]): Catalog {
+export function buildCatalog(custom: CustomRow[]): Catalog {
   const all = [...custom.map(fromCustom), ...bundledExercises];
   const byId = new Map(all.map((e) => [e.id, e]));
   const position = new Map(all.map((e, i) => [e.id, i]));
@@ -72,7 +78,7 @@ export function buildCatalog(custom: (typeof customExercises.$inferSelect)[]): C
   });
   return {
     all,
-    get: (id) => byId.get(id) ?? fromCustom({ id, name: 'Unknown exercise', muscle: null, equipment: null }),
+    get: (id) => byId.get(id) ?? fromCustom({ id, name: 'Unknown exercise', muscle: null, equipment: null, measure: 'reps' }),
     search: (query, { muscle, equipment } = {}) => {
       const q = query.trim().toLowerCase();
       const found = q ? rank(q, fuse.search(q).map((r) => r.item), position) : all;
@@ -122,8 +128,11 @@ export async function exerciseName(id: string) {
 const CatalogContext = createContext<Catalog | null>(null);
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
-  const custom = useLive(() => db.select().from(customExercises), []);
-  const catalog = useMemo(() => buildCatalog(custom ?? []), [custom]);
+  const custom = useLive(() => db.select().from(customExercises), [], ['custom_exercises']);
+  // Rebuild the search index only when the custom exercises actually differ, not on every re-query.
+  const key = JSON.stringify(custom ?? []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the content of `custom`
+  const catalog = useMemo(() => buildCatalog(custom ?? []), [key]);
   return <CatalogContext value={catalog}>{children}</CatalogContext>;
 }
 

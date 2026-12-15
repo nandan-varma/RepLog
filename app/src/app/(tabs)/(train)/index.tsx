@@ -7,6 +7,7 @@ import { Glyph, type GlyphName } from '@/components/glyph';
 import { MuscleMap } from '@/components/muscle-map';
 import { Ring } from '@/components/ring';
 import { Ticker } from '@/components/ticker';
+import { Bone, Line, Panel, SkeletonScreen } from '@/components/skeleton';
 import { IconButton, TopBar, TopFade } from '@/components/top-bar';
 import { ActionPill, Empty, Section, Tap } from '@/components/ui';
 import { deleteRoutine, duplicateRoutine, startRoutine, startWorkout } from '@/db/actions';
@@ -19,6 +20,7 @@ import { capitalize, formatAgo, formatClock, formatDuration } from '@/lib/format
 import { getBodyWeights } from '@/lib/health';
 import { enter, enterAt, layout } from '@/lib/motion';
 import { useSettings } from '@/lib/settings';
+import { useWeightVersion } from '@/lib/weight-events';
 import { getToday, type Today } from '@/lib/today';
 import { formatCompact, formatNumber, toDisplay } from '@/lib/units';
 
@@ -47,7 +49,7 @@ export default function TodayScreen() {
   const hour = Math.floor(useNow(60_000) / 3_600_000);
   const today = useLive(() => getToday(catalog.get, Date.now()), [catalog, hour]);
 
-  if (!routines || !today || active === undefined) return null;
+  if (!routines || !today || active === undefined) return <TodaySkeleton />;
   const next = routines.length ? nextRoutine(routines, lastRoutineId ?? null) : undefined;
 
   return (
@@ -96,6 +98,53 @@ export default function TodayScreen() {
   );
 }
 
+/** Mirrors the page: top row, hero card, widgets, routine list, action pills. */
+function TodaySkeleton() {
+  return (
+    <SkeletonScreen className="-mt-1 gap-6">
+      <View className="min-h-11 justify-center">
+        <Line size="title1" width="60%" />
+      </View>
+      <Panel className="gap-3 border border-transparent p-4">
+        <View className="gap-1">
+          <Line size="caption2" width="35%" />
+          <Line size="title3" width="60%" />
+        </View>
+        <Line size="subhead" />
+        <Line size="footnote" width="50%" />
+        <Bone className="h-11 rounded-full" />
+      </Panel>
+      <View className="gap-3">
+        <View className="flex-row gap-3">
+          <Panel className="h-[104px] flex-[1.7]" />
+          <Panel className="h-[104px] flex-1" />
+        </View>
+        <Panel className="h-[104px]" />
+      </View>
+      <View className="gap-3">
+        <View className="px-1">
+          <Line size="title3" width="35%" />
+        </View>
+        <Panel className="gap-3 p-3">
+          {[0, 1, 2].map((i) => (
+            <View key={i} className="flex-row items-center gap-3">
+              <Bone className="h-11 w-11 rounded-full" />
+              <View className="flex-1">
+                <Line size="body" width="55%" />
+                <Line size="footnote" width="75%" />
+              </View>
+            </View>
+          ))}
+        </Panel>
+      </View>
+      <View className="flex-row gap-2">
+        <Panel className="h-12 flex-1 rounded-full" />
+        <Panel className="h-12 flex-1 rounded-full" />
+      </View>
+    </SkeletonScreen>
+  );
+}
+
 function Pill({ glyph, label, onPress }: { glyph: 'add' | 'book' | 'bolt'; label: string; onPress: () => void }) {
   return (
     <Tap onPress={onPress} label={label} className="h-12 flex-1 flex-row items-center justify-center gap-1.5 rounded-full bg-surface px-3">
@@ -131,10 +180,10 @@ function Caption({ children, glyph }: { children: string; glyph: GlyphName }) {
 }
 
 /** A big number with its unit on the same baseline. */
-function Value({ value, unit, tone = 'text-foreground' }: { value: string; unit?: string; tone?: string }) {
+function Value({ value, unit, tone = 'text-foreground', size = 'text-title2' }: { value: string; unit?: string; tone?: string; size?: string }) {
   return (
     <Text numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
-      <Text className={`text-title2 font-bold ${tone}`}>{value}</Text>
+      <Text className={`${size} font-bold ${tone}`}>{value}</Text>
       {unit ? <Text className="text-subhead font-semibold text-muted"> {unit}</Text> : null}
     </Text>
   );
@@ -213,7 +262,8 @@ async function latestWeight() {
 
 function Widgets({ today }: { today: Today }) {
   const { weeklyGoal, unit, health } = useSettings();
-  const weight = useLive(() => (health ? latestWeight() : Promise.resolve(null)), [health]);
+  const weightVersion = useWeightVersion();
+  const weight = useLive(() => (health ? latestWeight() : Promise.resolve(null)), [health, weightVersion]);
   const todayIndex = (new Date().getDay() + 6) % 7;
   const latest = weight?.latest;
   const change = weight?.change ?? null;
@@ -239,10 +289,11 @@ function Widgets({ today }: { today: Today }) {
             </View>
           </View>
         </Card>
-        <Card className="flex-1 gap-3" onPress={() => router.navigate('/progress')} label="Streak">
+        {/* Value pinned to the bottom, level with the week dots beside it, so the card has no dead space. */}
+        <Card className="flex-1 justify-between gap-1" onPress={() => router.navigate('/progress')} label="Streak">
           <Caption glyph="flame">Streak</Caption>
           {today.streakWeeks ? (
-            <Value value={String(today.streakWeeks)} unit={today.streakWeeks === 1 ? 'week' : 'weeks'} tone="text-accent" />
+            <Value value={String(today.streakWeeks)} unit={today.streakWeeks === 1 ? 'week' : 'weeks'} tone="text-accent" size="text-large-title" />
           ) : (
             <Text className="text-footnote text-muted">Train this week to start one.</Text>
           )}

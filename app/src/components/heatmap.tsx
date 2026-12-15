@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { addDays } from '@/lib/format';
 
@@ -14,15 +15,15 @@ interface HeatmapProps {
 
 /** GitHub-style training calendar; sized from the screen width so it never shifts layout. */
 export function Heatmap({ start, weeks, days }: HeatmapProps) {
-  // Measured, so the grid fills its card exactly on any screen; day labels and their gap take 20.
+  // The grid measures itself, so it fills exactly the space beside the day labels on any screen.
   const [width, setWidth] = useState(0);
   const gap = 3;
-  const cell = Math.max(0, (width - 20 - gap * (weeks - 1)) / weeks);
+  const cell = Math.max(0, (width - gap * (weeks - 1)) / weeks);
   const max = Math.max(1, ...days.values());
   const [today] = useState(Date.now);
 
   return (
-    <View className="flex-row gap-2" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <View className="flex-row gap-2">
       <View style={{ gap, marginTop: 16 }}>
         {LABELS.map((l, i) => (
           <Text key={i} className="w-3 text-center text-caption2 text-muted" style={{ height: cell, lineHeight: cell }}>
@@ -30,12 +31,13 @@ export function Heatmap({ start, weeks, days }: HeatmapProps) {
           </Text>
         ))}
       </View>
-      <View className="flex-row" style={{ gap }}>
+      <View className="min-w-0 flex-1 flex-row" style={{ gap }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {Array.from({ length: weeks }, (_, w) => {
           const first = addDays(start, w * 7);
           const showMonth = w === 0 || first.getDate() <= 7;
           return (
-            <View key={w} style={{ gap, width: cell }}>
+            // Columns fade in left to right, so the calendar fills in like time passing.
+            <Animated.View key={w} entering={FadeIn.delay(w * 22).duration(260)} style={{ gap, width: cell }}>
               {/* Absolute, so a month name can overhang the next column without widening this one. */}
               <View className="h-3">
                 {showMonth ? (
@@ -57,7 +59,7 @@ export function Heatmap({ start, weeks, days }: HeatmapProps) {
                   />
                 );
               })}
-            </View>
+            </Animated.View>
           );
         })}
       </View>

@@ -32,11 +32,15 @@ export function formatSet(kg: number | null, reps: number | null, unit: Unit, se
   return loaded ? `${formatNumber(toDisplay(kg, unit))} × ${reps ?? '–'}` : `${reps ?? '–'} reps`;
 }
 
+/** kg → display unit to the hundredth: exact enough for 1.25 kg and 2.5 lb plates (toDisplay's 0.1 would round 1.25 to 1.3). */
+const exact = (kg: number, unit: Unit) => Math.round((unit === 'lb' ? kg * LB_PER_KG : kg) * 100) / 100;
+
 /** Plates per side to load `totalKg` on a bar, working in the display unit so plates are exact. */
 export function platesPerSide(totalKg: number, barKg: number, platesKg: number[], unit: Unit) {
-  const total = toDisplay(totalKg, unit);
-  const bar = toDisplay(barKg, unit);
-  const available = platesKg.map((p) => round(toDisplay(p, unit), 0.05)).sort((a, b) => b - a);
+  const total = exact(totalKg, unit);
+  const bar = exact(barKg, unit);
+  // Zero or negative plates would never reduce the remainder.
+  const available = platesKg.map((p) => exact(p, unit)).filter((p) => p > 0).sort((a, b) => b - a);
   let side = round((total - bar) / 2, 0.05);
   const plates: number[] = [];
   if (side < 0) return { plates, remainder: 0, bar };

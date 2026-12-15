@@ -22,7 +22,7 @@ export type Workout = NonNullable<Awaited<ReturnType<typeof getWorkout>>>;
 export type WorkoutExercise = Workout['exercises'][number];
 export type WorkoutSet = WorkoutExercise['sets'][number];
 
-export const listWorkouts = (limit = 1000) =>
+const summaries = () =>
   db
     .select({
       id: workouts.id,
@@ -36,13 +36,49 @@ export const listWorkouts = (limit = 1000) =>
     })
     .from(workouts)
     .leftJoin(workoutExercises, eq(workoutExercises.workoutId, workouts.id))
-    .leftJoin(sets, eq(sets.workoutExerciseId, workoutExercises.id))
+    .leftJoin(sets, eq(sets.workoutExerciseId, workoutExercises.id));
+
+/** Finished workouts, newest first. Page with `offset`; totals come from `getLifetimeTotals`, never from a page. */
+export const listWorkouts = (limit = 1000, offset = 0) =>
+  summaries()
     .where(isNotNull(workouts.endedAt))
     .groupBy(workouts.id)
-    .orderBy(desc(workouts.startedAt))
-    .limit(limit);
+    .orderBy(desc(workouts.startedAt), desc(workouts.id))
+    .limit(limit)
+    .offset(offset);
+
+/** Every finished workout that started on or after `since`, newest first, uncapped. */
+export const listWorkoutsSince = (since: Date) =>
+  summaries()
+    .where(and(isNotNull(workouts.endedAt), gte(workouts.startedAt, since)))
+    .groupBy(workouts.id)
+    .orderBy(desc(workouts.startedAt), desc(workouts.id));
 
 export type WorkoutSummary = Awaited<ReturnType<typeof listWorkouts>>[number];
+
+/** Start times of every finished workout, newest first (cheap: no joins), for streaks. */
+export const getWorkoutDates = async () =>
+  (await db.select({ at: workouts.startedAt }).from(workouts).where(isNotNull(workouts.endedAt)).orderBy(desc(workouts.startedAt))).map(
+    (r) => r.at,
+  );
+
+/** Lifetime workout count, hours and volume (kg, working sets), aggregated in SQL over all history. */
+export async function getLifetimeTotals() {
+  const [totals] = await db
+    .select({
+      workouts: sql<number>`count(*)`,
+      ms: sql<number>`coalesce(sum(${workouts.endedAt} - ${workouts.startedAt}), 0)`,
+    })
+    .from(workouts)
+    .where(isNotNull(workouts.endedAt));
+  const [volume] = await db
+    .select({ kg: sql<number>`coalesce(sum(case when ${sets.kind} != 'warmup' then ${sets.weight} * ${sets.reps} end), 0)` })
+    .from(sets)
+    .innerJoin(workoutExercises, eq(sets.workoutExerciseId, workoutExercises.id))
+    .innerJoin(workouts, eq(workoutExercises.workoutId, workouts.id))
+    .where(isNotNull(workouts.endedAt));
+  return { workouts: totals.workouts, hours: totals.ms / 3_600_000, volume: volume.kg };
+}
 
 /** Completed sets of one exercise, newest first. */
 export const getExerciseSets = (exerciseId: string) =>

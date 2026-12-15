@@ -1,20 +1,25 @@
-import { relations } from 'drizzle-orm';
-import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { relations, sql } from 'drizzle-orm';
+import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 const id = () => integer('id').primaryKey({ autoIncrement: true });
 const time = (name: string) => integer(name, { mode: 'timestamp_ms' });
 
-export const workouts = sqliteTable('workouts', {
-  id: id(),
-  name: text('name').notNull(),
-  notes: text('notes').notNull().default(''),
-  startedAt: time('started_at').notNull(),
-  endedAt: time('ended_at'),
-  routineId: integer('routine_id'),
-  /** Running rest timer: when it ends and how long it was set for (for the progress ring). */
-  restEndsAt: time('rest_ends_at'),
-  restSeconds: integer('rest_seconds'),
-});
+export const workouts = sqliteTable(
+  'workouts',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    notes: text('notes').notNull().default(''),
+    startedAt: time('started_at').notNull(),
+    endedAt: time('ended_at'),
+    routineId: integer('routine_id'),
+    /** Running rest timer: when it ends and how long it was set for (for the progress ring). */
+    restEndsAt: time('rest_ends_at'),
+    restSeconds: integer('rest_seconds'),
+  },
+  // Every row with no end time indexes the same constant, so a second active workout violates uniqueness.
+  (t) => [uniqueIndex('workouts_one_active').on(sql`(1)`).where(sql`${t.endedAt} is null`)],
+);
 
 export const workoutExercises = sqliteTable(
   'workout_exercises',
@@ -91,11 +96,16 @@ export const routineExercises = sqliteTable(
   (t) => [index('re_routine').on(t.routineId)],
 );
 
+export const MEASURES = ['reps', 'time'] as const;
+export type Measure = (typeof MEASURES)[number];
+
 export const customExercises = sqliteTable('custom_exercises', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   muscle: text('muscle'),
   equipment: text('equipment'),
+  /** What a set records: repetitions, or a duration (planks, carries). */
+  measure: text('measure', { enum: MEASURES }).notNull().default('reps'),
 });
 
 export const kv = sqliteTable('kv', {

@@ -7,7 +7,11 @@
   "routes": [{ "pattern": "replog.nandan.fyi", "custom_domain": true }],
   // The coach model runs on Workers AI; local dev calls the real model through the binding.
   "ai": { "binding": "AI", "remote": true },
-  "vars": { "AI_LARGE_MODEL": "@cf/deepseek-ai/deepseek-v4.1-flash-1214" },
+  "vars": {
+    "AI_LARGE_MODEL": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+    // Kill switch: "false" makes /api/chat answer 503 without calling the model.
+    "COACH_ENABLED": "true"
+  },
   "ratelimits": [
     {
       "name": "CHAT_LIMITER",

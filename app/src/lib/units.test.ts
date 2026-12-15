@@ -65,3 +65,16 @@ test('compact numbers', () => {
   assert.equal(formatCompact(19_465), '19.5k');
   assert.equal(formatCompact(1_164_985), '1.2M');
 });
+
+test('small plates stay exact (1.25 kg is not 1.3)', () => {
+  const plates = [25, 20, 15, 10, 5, 2.5, 1.25];
+  assert.deepEqual(platesPerSide(22.5, 20, plates, 'kg'), { plates: [1.25], remainder: 0, bar: 20 });
+  assert.deepEqual(platesPerSide(25, 20, plates, 'kg').plates, [2.5]);
+  assert.deepEqual(platesPerSide(102.5, 20, plates, 'kg').plates, [25, 15, 1.25]);
+  // 2.5 lb plates in pounds.
+  assert.deepEqual(platesPerSide(50 * LB, 45 * LB, [45, 25, 10, 5, 2.5].map((p) => p * LB), 'lb').plates, [2.5]);
+});
+
+test('zero-sized plates are ignored instead of looping forever', () => {
+  assert.deepEqual(platesPerSide(30, 20, [0, 5], 'kg').plates, [5]);
+});

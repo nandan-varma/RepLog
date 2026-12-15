@@ -8,6 +8,7 @@ import { begin } from '@/components/cards';
 import { ExerciseThumb } from '@/components/exercise-thumb';
 import { Glyph } from '@/components/glyph';
 import { MuscleMap } from '@/components/muscle-map';
+import { Bone, Line, Panel, SkeletonScreen } from '@/components/skeleton';
 import { Stepper } from '@/components/stepper';
 import { ActionPill, Empty, Screen, Tap } from '@/components/ui';
 import { createRoutine, deleteRoutine, duplicateRoutine, removeRoutineExercise, startRoutine, updateRoutine, updateRoutineExercise } from '@/db/actions';
@@ -30,10 +31,50 @@ export default function RoutineScreen() {
     );
   }, [id]);
 
+  // 'new' stays "loading" (undefined) until the replace above lands on the created routine; a missing one is null.
   const routine = useLive(() => (id === 'new' ? Promise.resolve(undefined) : getRoutine(Number(id))), [id]);
   const active = useLive(getActiveWorkout, []);
-  if (!routine) return routine === null ? <Empty glyph="book" title="Routine not found" /> : null;
+  if (routine === null) return <Empty glyph="book" title="Routine not found" />;
+  if (!routine) {
+    return (
+      <>
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button icon="ellipsis" accessibilityLabel="More" disabled />
+        </Stack.Toolbar>
+        <RoutineSkeleton />
+      </>
+    );
+  }
   return <Editor routine={routine} busy={!!active} />;
+}
+
+/** Mirrors the editor: name and description, muscle map, exercise cards. */
+function RoutineSkeleton() {
+  return (
+    <SkeletonScreen>
+      <View className="gap-1">
+        <Line size="title1" width="60%" />
+        <Line size="body" width="40%" />
+      </View>
+      <Panel className="h-28" />
+      <View className="gap-2">
+        {[0, 1, 2].map((i) => (
+          <Panel key={i} className="gap-3 p-3">
+            <View className="flex-row items-center gap-3">
+              <Bone className="h-11 w-11 rounded-xl" />
+              <View className="flex-1">
+                <Line size="body" width="55%" />
+              </View>
+            </View>
+            <View className="h-9 flex-row items-center justify-between">
+              <Bone className="h-8 w-28 rounded-full" />
+              <Bone className="h-8 w-28 rounded-full" />
+            </View>
+          </Panel>
+        ))}
+      </View>
+    </SkeletonScreen>
+  );
 }
 
 function Editor({ routine, busy }: { routine: Routine; busy: boolean }) {

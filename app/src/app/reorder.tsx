@@ -5,6 +5,7 @@ import Sortable from 'react-native-sortables';
 
 import { ExerciseThumb } from '@/components/exercise-thumb';
 import { Glyph } from '@/components/glyph';
+import { Bone, Line, Panel, SkeletonScreen } from '@/components/skeleton';
 import { reorderExercises, reorderRoutineExercises } from '@/db/actions';
 import { useLive } from '@/db/live';
 import { getRoutine, getWorkout } from '@/db/queries';
@@ -23,7 +24,7 @@ export default function Reorder() {
     return (list ?? []).map(({ id, exerciseId }) => ({ id, exerciseId }));
   }, [params.routine, params.workout]);
 
-  if (!items) return null;
+  if (!items) return <ReorderSkeleton />;
 
   return (
     <Animated.ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerClassName="px-4 pb-10 pt-4">
@@ -54,5 +55,19 @@ export default function Reorder() {
         }}
       />
     </Animated.ScrollView>
+  );
+}
+function ReorderSkeleton() {
+  return (
+    <SkeletonScreen className="gap-2 pt-2">
+      {[0, 1, 2, 3].map((i) => (
+        <Panel key={i} className="h-16 flex-row items-center gap-3 rounded-2xl px-3">
+          <Bone className="h-10 w-10 rounded-xl" />
+          <View className="flex-1">
+            <Line size="body" width="60%" />
+          </View>
+        </Panel>
+      ))}
+    </SkeletonScreen>
   );
 }

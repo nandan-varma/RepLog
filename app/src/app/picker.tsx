@@ -1,12 +1,18 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { and, eq, isNotNull, or } from 'drizzle-orm';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { ExerciseList } from '@/components/exercise-list';
+import { HeaderActions } from '@/components/header-actions';
 import { addExercises, addRoutineExercises, createCustomExercise, replaceExercise } from '@/db/actions';
+import { db } from '@/db';
 import { useLive } from '@/db/live';
 import { getRecentExerciseIds } from '@/db/queries';
+import { sets, workoutExercises } from '@/db/schema';
+import { useCatalog } from '@/lib/catalog';
 import { haptic } from '@/lib/haptics';
+import { isTimed } from '@/lib/measure';
 
 /** mode=add (target workout id) · mode=routine (target routine id) · mode=replace (target workout exercise id). */
 export default function Picker() {
@@ -15,6 +21,23 @@ export default function Picker() {
   const [selected, setSelected] = useState<string[]>([]);
   const recent = useLive(() => getRecentExerciseIds(), []);
   const single = mode === 'replace';
+  const { get } = useCatalog();
+  // The exercise being replaced, and whether it already has logged values (which a different measure would misread).
+  const current = useLive(
+    async () => {
+      if (mode !== 'replace') return null;
+      const id = Number(target);
+      const [row] = await db.select({ exerciseId: workoutExercises.exerciseId }).from(workoutExercises).where(eq(workoutExercises.id, id));
+      const [logged] = await db
+        .select({ id: sets.id })
+        .from(sets)
+        .where(and(eq(sets.workoutExerciseId, id), or(isNotNull(sets.reps), isNotNull(sets.seconds))))
+        .limit(1);
+      return row ? { exerciseId: row.exerciseId, logged: !!logged } : null;
+    },
+    [mode, target],
+    ['workout_exercises', 'sets'],
+  );
 
   const commit = async (ids: string[]) => {
     if (mode === 'replace') await replaceExercise(Number(target), ids[0]);
@@ -26,7 +49,20 @@ export default function Picker() {
 
   const toggle = (id: string) => {
     haptic.tap();
-    if (single) return commit([id]);
+    if (single) {
+      if (current === undefined) return;
+      if (current?.logged && isTimed(get(current.exerciseId)) !== isTimed(get(id))) {
+        haptic.error();
+        Alert.alert(
+          'Can’t swap these',
+          isTimed(get(id))
+            ? 'This exercise is timed, but the sets here are logged in reps. Pick another rep exercise, or add the timed one separately.'
+            : 'This exercise counts reps, but the sets here are logged in seconds. Pick another timed exercise, or add the rep one separately.',
+        );
+        return;
+      }
+      return commit([id]);
+    }
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   };
 
@@ -38,18 +74,16 @@ export default function Picker() {
   return (
     <View className="flex-1">
       <Stack.Screen options={{ title: single ? 'Replace exercise' : mode === 'routine' ? 'Add to routine' : 'Add exercises' }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.back()} />
-      </Stack.Toolbar>
-      {single ? null : (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button variant="prominent" disabled={!selected.length} onPress={() => commit(selected)}>
-            {selected.length ? `Add ${selected.length}` : 'Add'}
-          </Stack.Toolbar.Button>
-        </Stack.Toolbar>
-      )}
+      <HeaderActions
+        left={[{ label: 'Close', icon: 'xmark', onPress: () => router.back() }]}
+        right={
+          single
+            ? undefined
+            : [{ label: selected.length ? `Add ${selected.length}` : 'Add', style: 'prominent', disabled: !selected.length, onPress: () => commit(selected) }]
+        }
+      />
       <Stack.SearchBar
-        placeholder="Search 870+ exercises"
+        placeholder="Search exercises"
         hideWhenScrolling={false}
         // Keep the header, and its Add button, on screen while searching.
         hideNavigationBar={false}

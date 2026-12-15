@@ -1,6 +1,6 @@
 import { Menu, useToast } from 'heroui-native';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Pressable, Text, TextInput, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
@@ -8,6 +8,7 @@ import { completeSet, removeSet, restoreSet, updateSet } from '@/db/actions';
 import type { WorkoutSet } from '@/db/queries';
 import type { SetKind } from '@/db/schema';
 import { haptic } from '@/lib/haptics';
+import { setIsTimed } from '@/lib/measure';
 import { SPRING } from '@/lib/motion';
 import type { Unit } from '@/lib/settings';
 import { formatSet, fromDisplay, toDisplay } from '@/lib/units';
@@ -48,14 +49,15 @@ interface SetRowProps {
   /** The nearest set above in this workout, so an empty set suggests what you just lifted. */
   above?: Previous;
   unit: Unit;
-  /** Timed exercises log seconds in the field that otherwise takes reps. */
+  /** Whether the exercise is timed; a set already holding only reps or only seconds keeps showing that. */
   timed: boolean;
-  /** Live workouts get a checkbox and rest timer; editing history just edits. */
+  /** Live workouts get the Previous column, keyboard toolbar and styling; history only edits (and can still check sets off). */
   live: boolean;
   onPr?: (set: WorkoutSet) => void;
 }
 
-export function SetRow({ set, number, previous, above, unit, timed, live, onPr }: SetRowProps) {
+export function SetRow({ set, number, previous, above, unit, timed: exerciseTimed, live, onPr }: SetRowProps) {
+  const timed = setIsTimed(set, exerciseTimed);
   const { toast } = useToast();
   // A draft exists only while a field is being edited; otherwise the row shows what's saved.
   const [weightDraft, setWeightDraft] = useState<string | null>(null);
@@ -92,6 +94,9 @@ export function SetRow({ set, number, previous, above, unit, timed, live, onPr }
     const v = values();
     if (!set.done && !v.measure) {
       haptic.error();
+      const message = timed ? 'Enter the seconds to complete this set' : 'Enter the reps to complete this set';
+      toast.show({ variant: 'warning', label: message });
+      AccessibilityInfo.announceForAccessibility(message);
       shake.set(withSequence(withTiming(-6, { duration: 50 }), withTiming(6, { duration: 50 }), withTiming(-4, { duration: 50 }), withTiming(0, { duration: 50 })));
       return;
     }
@@ -150,7 +155,7 @@ export function SetRow({ set, number, previous, above, unit, timed, live, onPr }
 
   const done = set.done && live;
   const field = (focused: boolean) =>
-    `h-10 rounded-lg border-2 text-center text-[18px] font-semibold text-foreground ${focused ? 'border-accent bg-background' : done ? 'border-transparent bg-transparent' : 'border-transparent bg-default'}`;
+    `min-h-10 rounded-lg border-2 text-center text-[18px] font-semibold text-foreground ${focused ? 'border-accent bg-background' : done ? 'border-transparent bg-transparent' : 'border-transparent bg-default'}`;
 
   return (
     <ReanimatedSwipeable
@@ -165,9 +170,9 @@ export function SetRow({ set, number, previous, above, unit, timed, live, onPr }
     >
       {/* Opaque so the delete action behind it never shows through. */}
       <View className="rounded-xl bg-surface">
-        <View className={`h-12 flex-row items-center gap-2 rounded-xl px-1 ${done ? 'bg-success/15' : ''}`}>
+        <View className={`min-h-12 flex-row items-center gap-2 rounded-xl px-1 ${done ? 'bg-success/15' : ''}`}>
           <Menu>
-            <Menu.Trigger accessibilityLabel={`Set ${kind.short ?? number}, change type`} className="h-10 w-9 items-center justify-center">
+            <Menu.Trigger accessibilityLabel={`Set ${kind.short ?? number}, change type`} className="min-h-10 min-w-9 items-center justify-center">
               <Text className={`text-body font-bold ${kind.color ?? 'text-foreground'}`}>{kind.short ?? number}</Text>
               {set.rpe ? <Text className="text-caption2 font-semibold text-muted">@{set.rpe}</Text> : null}
             </Menu.Trigger>
@@ -203,7 +208,7 @@ export function SetRow({ set, number, previous, above, unit, timed, live, onPr }
           {live ? (
             <Pressable onPress={copyPrevious} disabled={!previous} className="min-w-0 flex-[1.3]" accessibilityLabel="Use previous">
               <Text className="text-center text-subhead text-muted" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
-                {previous ? formatSet(previous.weight, previous.reps, unit, timed ? previous.seconds : null) : '—'}
+                {previous ? formatSet(previous.weight, previous.reps, unit, setIsTimed(previous, exerciseTimed) ? previous.seconds : null) : '—'}
               </Text>
             </Pressable>
           ) : null}
@@ -254,20 +259,18 @@ export function SetRow({ set, number, previous, above, unit, timed, live, onPr }
             />
           </Animated.View>
 
-          {live ? (
-            <Animated.View style={checkStyle}>
+          <Animated.View style={checkStyle}>
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: set.done }}
-                accessibilityLabel="Complete set"
+                accessibilityLabel={set.kind === 'warmup' ? 'Complete warm-up set' : `Complete set ${number}`}
                 onPress={toggle}
                 hitSlop={6}
-                className={`h-10 w-11 items-center justify-center rounded-lg ${set.done ? 'bg-success' : 'bg-default'}`}
+                className={`min-h-10 w-11 items-center justify-center rounded-lg ${set.done ? 'bg-success' : 'bg-default'}`}
               >
                 <Glyph name="check" size={18} weight="bold" color={set.done ? 'white' : undefined} tone="muted" bounce={set.done || undefined} />
               </Pressable>
-            </Animated.View>
-          ) : null}
+          </Animated.View>
         </View>
       </View>
     </ReanimatedSwipeable>

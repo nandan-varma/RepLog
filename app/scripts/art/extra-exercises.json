@@ -1,0 +1,676 @@
+[
+ {
+  "id": "Machine_Chest_Supported_Row",
+  "name": "Chest-Supported Row (Machine)",
+  "art": "wg:chest-supported-row",
+  "category": "strength",
+  "level": "beginner",
+  "force": "pull",
+  "mechanic": "compound",
+  "equipment": "machine",
+  "primaryMuscles": [
+   "middle back"
+  ],
+  "secondaryMuscles": [
+   "lats",
+   "biceps",
+   "shoulders"
+  ],
+  "instructions": [
+   "Adjust the seat so the chest pad sits against your upper chest and the handles are reachable with your arms fully extended.",
+   "Grip the handles and sit tall, keeping your chest on the pad.",
+   "Pull the handles toward your torso by driving your elbows back, squeezing your shoulder blades together at the end.",
+   "Pause briefly, then let the handles return under control until your arms are straight."
+  ]
+ },
+ {
+  "id": "Machine_T-Bar_Row",
+  "name": "T-Bar Row (Machine)",
+  "art": "wg:t-bar-row",
+  "category": "strength",
+  "level": "beginner",
+  "force": "pull",
+  "mechanic": "compound",
+  "equipment": "machine",
+  "primaryMuscles": [
+   "middle back"
+  ],
+  "secondaryMuscles": [
+   "lats",
+   "biceps",
+   "shoulders"
+  ],
+  "instructions": [
+   "Load the machine, step onto the platform and lean forward with your chest on the pad or your back flat, holding the handles with both hands.",
+   "Brace your core and keep your neck in line with your spine.",
+   "Row the handles toward your lower chest, driving your elbows back and squeezing your shoulder blades together.",
+   "Lower the weight under control until your arms are fully extended."
+  ]
+ },
+ {
+  "id": "Dumbbell_Hip_Thrust",
+  "name": "Hip Thrust (Dumbbell)",
+  "art": "wg:dumbbell-hip-thrust",
+  "category": "strength",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "dumbbell",
+  "primaryMuscles": [
+   "glutes"
+  ],
+  "secondaryMuscles": [
+   "hamstrings"
+  ],
+  "instructions": [
+   "Sit on the floor with your upper back against a bench and a dumbbell resting across your hips, held with both hands.",
+   "Plant your feet about hip width apart, knees bent.",
+   "Drive through your heels and lift your hips until your torso and thighs are in a straight line, squeezing your glutes at the top.",
+   "Lower your hips under control and repeat."
+  ]
+ },
+ {
+  "id": "Smith_Machine_Hip_Thrust",
+  "name": "Hip Thrust (Smith Machine)",
+  "art": "wg:smith-machine-hip-thrust",
+  "category": "strength",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "machine",
+  "primaryMuscles": [
+   "glutes"
+  ],
+  "secondaryMuscles": [
+   "hamstrings",
+   "abdominals"
+  ],
+  "instructions": [
+   "Set the bar low on the Smith machine and sit on the floor with your upper back against a bench, the bar (with a pad) across your hips.",
+   "Plant your feet about hip width apart and unrack the bar by turning the hooks.",
+   "Drive through your heels and lift your hips until your torso and thighs are in a straight line, squeezing your glutes at the top.",
+   "Lower under control, and re-hook the bar when you finish."
+  ]
+ },
+ {
+  "id": "Pendlay_Row",
+  "name": "Pendlay Row",
+  "art": "wg:pendlay-row",
+  "category": "strength",
+  "level": "intermediate",
+  "force": "pull",
+  "mechanic": "compound",
+  "equipment": "barbell",
+  "primaryMuscles": [
+   "middle back"
+  ],
+  "secondaryMuscles": [
+   "lats",
+   "biceps",
+   "shoulders",
+   "lower back"
+  ],
+  "instructions": [
+   "Stand with your feet hip width apart and the barbell over your mid-foot. Hinge forward until your torso is roughly parallel to the floor, back flat, and grip the bar just outside your knees.",
+   "Brace your core and pull the bar explosively from the floor to your lower chest.",
+   "Lower the bar back to the floor under control and let it come to a complete stop.",
+   "Reset your back position and repeat each rep from the floor."
+  ]
+ },
+ {
+  "id": "Smith_Machine_Romanian_Deadlift",
+  "name": "Romanian Deadlift (Smith Machine)",
+  "art": "wg:smith-machine-romanian-deadlift",
+  "category": "strength",
+  "level": "intermediate",
+  "force": "pull",
+  "mechanic": "compound",
+  "equipment": "machine",
+  "primaryMuscles": [
+   "hamstrings"
+  ],
+  "secondaryMuscles": [
+   "glutes",
+   "lower back"
+  ],
+  "instructions": [
+   "Set the bar at about hip height, unrack it and stand with your feet hip width apart, slightly in front of the bar path.",
+   "Keeping your knees softly bent and your back flat, push your hips back and slide the bar down your thighs.",
+   "Lower until you feel a strong stretch in your hamstrings, around mid-shin.",
+   "Drive your hips forward to stand tall, squeezing your glutes at the top."
+  ]
+ },
+ {
+  "id": "Kettlebell_Romanian_Deadlift",
+  "name": "Romanian Deadlift (Kettlebell)",
+  "art": "wg:kettlebell-romanian-deadlift",
+  "category": "strength",
+  "level": "intermediate",
+  "force": "pull",
+  "mechanic": "compound",
+  "equipment": "kettlebells",
+  "primaryMuscles": [
+   "hamstrings"
+  ],
+  "secondaryMuscles": [
+   "glutes",
+   "lower back"
+  ],
+  "instructions": [
+   "Stand with your feet hip width apart holding a kettlebell with both hands in front of your thighs.",
+   "Keeping your back flat and knees softly bent, push your hips back and lower the kettlebell along your legs.",
+   "Go down until you feel a strong stretch in your hamstrings, around mid-shin.",
+   "Drive your hips forward to return to standing, squeezing your glutes at the top."
+  ]
+ },
+ {
+  "id": "Machine_Lateral_Raise",
+  "name": "Lateral Raise (Machine)",
+  "art": "wg:machine-lateral-raise",
+  "category": "strength",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "isolation",
+  "equipment": "machine",
+  "primaryMuscles": [
+   "shoulders"
+  ],
+  "secondaryMuscles": [],
+  "instructions": [
+   "Adjust the seat so your shoulders line up with the machine pivot, and place your forearms against the pads.",
+   "Sit tall with your back against the backrest.",
+   "Raise your arms out to the sides until your upper arms are about parallel to the floor.",
+   "Lower the pads slowly back to the start without letting the weight stack rest."
+  ]
+ },
+ {
+  "id": "Smith_Machine_Bulgarian_Split_Squat",
+  "name": "Bulgarian Split Squat (Smith Machine)",
+  "art": "wg:smith-machine-bulgarian-split-squat",
+  "category": "strength",
+  "level": "intermediate",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "machine",
+  "primaryMuscles": [
+   "quadriceps"
+  ],
+  "secondaryMuscles": [
+   "glutes",
+   "abdominals"
+  ],
+  "instructions": [
+   "Place a bench behind you and set the Smith bar across your upper back. Rest the top of your rear foot on the bench and step the front foot forward.",
+   "Unrack the bar and keep your torso tall and core braced.",
+   "Bend your front knee and lower until your thigh is about parallel to the floor.",
+   "Push through your front heel to stand, finish all reps on one side, then switch legs."
+  ]
+ },
+ {
+  "id": "Belt_Squat",
+  "name": "Belt Squat",
+  "art": "wg:belt-squat",
+  "category": "strength",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "machine",
+  "primaryMuscles": [
+   "quadriceps"
+  ],
+  "secondaryMuscles": [
+   "glutes"
+  ],
+  "instructions": [
+   "Attach the belt around your hips and stand on the platforms with your feet about shoulder width apart, holding the supports for balance.",
+   "Brace your core and keep your chest up.",
+   "Squat down until your thighs are at least parallel to the floor, with your knees tracking over your toes.",
+   "Drive through your whole foot to stand up."
+  ]
+ },
+ {
+  "id": "Landmine_Press",
+  "name": "Landmine Press",
+  "art": "wg:landmine-press",
+  "category": "strength",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "barbell",
+  "primaryMuscles": [
+   "shoulders"
+  ],
+  "secondaryMuscles": [
+   "chest",
+   "triceps"
+  ],
+  "instructions": [
+   "Wedge one end of a barbell into a landmine or corner and hold the other end at your shoulder with one or both hands.",
+   "Stand with your feet staggered or shoulder width apart, core braced.",
+   "Press the bar up and forward until your arm is fully extended.",
+   "Lower the bar back to your shoulder under control."
+  ]
+ },
+ {
+  "id": "Dead_Hang",
+  "name": "Dead Hang",
+  "art": "wg:dead-hang",
+  "category": "strength",
+  "level": "beginner",
+  "force": "static",
+  "mechanic": "isolation",
+  "equipment": "body only",
+  "primaryMuscles": [
+   "forearms"
+  ],
+  "secondaryMuscles": [
+   "lats",
+   "shoulders",
+   "abdominals"
+  ],
+  "instructions": [
+   "Grip a pull-up bar slightly wider than shoulder width, palms facing away.",
+   "Step off or jump up and let your arms straighten so you hang with your feet off the floor.",
+   "Keep your core lightly braced and your shoulders engaged, not shrugged to your ears.",
+   "Hold for the planned time, then lower yourself down under control."
+  ]
+ },
+ {
+  "id": "Hollow_Body_Hold",
+  "name": "Hollow Body Hold",
+  "art": "wg:hollow-body-hold",
+  "category": "strength",
+  "level": "beginner",
+  "force": "static",
+  "mechanic": "isolation",
+  "equipment": "body only",
+  "primaryMuscles": [
+   "abdominals"
+  ],
+  "secondaryMuscles": [
+   "quadriceps"
+  ],
+  "instructions": [
+   "Lie on your back with your arms extended overhead and your legs straight.",
+   "Press your lower back into the floor and lift your shoulders and legs a few inches off the ground.",
+   "Keep your ribs down and your body in a shallow banana shape.",
+   "Hold for the planned time while breathing steadily."
+  ]
+ },
+ {
+  "id": "Pistol_Squat",
+  "name": "Pistol Squat",
+  "art": "wg:pistol-squat",
+  "category": "strength",
+  "level": "expert",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "body only",
+  "primaryMuscles": [
+   "quadriceps"
+  ],
+  "secondaryMuscles": [
+   "glutes",
+   "hamstrings",
+   "abdominals"
+  ],
+  "instructions": [
+   "Stand on one leg with the other leg extended in front of you and your arms reaching forward for balance.",
+   "Sit your hips back and bend your standing knee, lowering as far as you can control while the free leg stays off the floor.",
+   "Keep your standing heel flat and your chest up.",
+   "Drive through your heel to stand back up, then switch legs."
+  ]
+ },
+ {
+  "id": "Banded_Face_Pull",
+  "name": "Face Pull (Banded)",
+  "art": "wg:banded-face-pull",
+  "category": "strength",
+  "level": "beginner",
+  "force": "pull",
+  "mechanic": "compound",
+  "equipment": "bands",
+  "primaryMuscles": [
+   "shoulders"
+  ],
+  "secondaryMuscles": [
+   "middle back"
+  ],
+  "instructions": [
+   "Anchor a resistance band at about head height and hold an end in each hand with your palms facing in, stepping back to create tension.",
+   "Stand tall with your core braced and arms extended.",
+   "Pull the band toward your face, spreading your hands apart and driving your elbows out and back.",
+   "Squeeze your shoulder blades together, then return slowly to the start."
+  ]
+ },
+ {
+  "id": "Banded_Glute_Bridge",
+  "name": "Glute Bridge (Banded)",
+  "art": "wg:banded-glute-bridge",
+  "category": "strength",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "bands",
+  "primaryMuscles": [
+   "glutes"
+  ],
+  "secondaryMuscles": [
+   "hamstrings",
+   "abdominals"
+  ],
+  "instructions": [
+   "Lie on your back with your knees bent, feet flat, and a resistance band around your thighs just above the knees.",
+   "Press your knees outward against the band.",
+   "Drive through your heels and lift your hips until your body forms a straight line from shoulders to knees.",
+   "Squeeze your glutes at the top, then lower under control."
+  ]
+ },
+ {
+  "id": "Smith_Machine_Hack_Squat",
+  "name": "Hack Squat (Smith Machine)",
+  "art": "ek:0126",
+  "category": "strength",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "machine",
+  "primaryMuscles": [
+   "quadriceps"
+  ],
+  "secondaryMuscles": [
+   "hamstrings",
+   "glutes"
+  ],
+  "instructions": [
+   "Set the bar at about shoulder height and stand with your back to it, feet slightly in front of the bar and shoulder width apart.",
+   "Unrack the bar so it rests on the back of your shoulders.",
+   "Bend your knees and lower until your thighs are about parallel to the floor, keeping your chest up.",
+   "Push through your heels to stand, and re-hook the bar when you finish."
+  ]
+ },
+ {
+  "id": "Meadows_Row",
+  "name": "Meadows Row",
+  "art": "wg:meadows-row",
+  "category": "strength",
+  "level": "intermediate",
+  "force": "pull",
+  "mechanic": "compound",
+  "equipment": "barbell",
+  "primaryMuscles": [
+   "lats"
+  ],
+  "secondaryMuscles": [
+   "middle back",
+   "biceps",
+   "shoulders"
+  ],
+  "instructions": [
+   "Wedge one end of a barbell into a landmine or corner and stand sideways to it, feet staggered, hinged forward with your back flat.",
+   "Grip the thick end of the bar with an overhand grip and let the arm hang.",
+   "Row the bar toward your hip, driving your elbow up and back and squeezing your shoulder blade.",
+   "Lower under control, finish all reps on one side, then switch."
+  ]
+ },
+ {
+  "id": "Dumbbell_Deadlift",
+  "name": "Deadlift (Dumbbell)",
+  "art": "ek:0107",
+  "category": "strength",
+  "level": "beginner",
+  "force": "pull",
+  "mechanic": "compound",
+  "equipment": "dumbbell",
+  "primaryMuscles": [
+   "lower back"
+  ],
+  "secondaryMuscles": [
+   "glutes",
+   "hamstrings",
+   "quadriceps",
+   "calves"
+  ],
+  "instructions": [
+   "Stand with your feet hip width apart holding a dumbbell in each hand at your sides.",
+   "Push your hips back and bend your knees to lower the dumbbells toward the floor, back flat and chest up.",
+   "Drive through your feet to stand tall, squeezing your glutes at the top.",
+   "Lower the dumbbells under control and repeat."
+  ]
+ },
+ {
+  "id": "Banded_Row",
+  "name": "Row (Banded)",
+  "art": "wg:banded-row",
+  "category": "strength",
+  "level": "beginner",
+  "force": "pull",
+  "mechanic": "compound",
+  "equipment": "bands",
+  "primaryMuscles": [
+   "middle back"
+  ],
+  "secondaryMuscles": [
+   "lats",
+   "biceps"
+  ],
+  "instructions": [
+   "Anchor a resistance band at chest height, or loop it around a sturdy post, and hold an end in each hand with arms extended.",
+   "Step back until the band is taut and stand tall with your core braced.",
+   "Pull your hands toward your ribs, driving your elbows back and squeezing your shoulder blades together.",
+   "Return slowly to the start."
+  ]
+ },
+ {
+  "id": "Banded_Hip_Thrust",
+  "name": "Hip Thrust (Banded)",
+  "art": "wg:banded-hip-thrust",
+  "category": "strength",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "bands",
+  "primaryMuscles": [
+   "glutes"
+  ],
+  "secondaryMuscles": [
+   "hamstrings",
+   "abdominals"
+  ],
+  "instructions": [
+   "Sit on the floor with your upper back against a bench and a resistance band looped around your thighs just above the knees.",
+   "Plant your feet about hip width apart and press your knees out against the band.",
+   "Drive through your heels and lift your hips until your torso and thighs are in a straight line.",
+   "Squeeze your glutes at the top, then lower under control."
+  ]
+ },
+ {
+  "id": "Smith_Machine_Reverse_Lunge",
+  "name": "Reverse Lunge (Smith Machine)",
+  "art": "wg:smith-machine-reverse-lunge",
+  "category": "strength",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "machine",
+  "primaryMuscles": [
+   "quadriceps"
+  ],
+  "secondaryMuscles": [
+   "glutes",
+   "hamstrings",
+   "abdominals"
+  ],
+  "instructions": [
+   "Set the Smith bar across your upper back and stand with your feet hip width apart, slightly forward of the bar path.",
+   "Step one leg back and lower until both knees are bent to about 90 degrees.",
+   "Push through your front heel to return to standing.",
+   "Alternate legs, or finish all reps on one side before switching."
+  ]
+ },
+ {
+  "id": "Landmine_Squat",
+  "name": "Squat (Landmine)",
+  "art": "wg:landmine-squat",
+  "category": "strength",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "barbell",
+  "primaryMuscles": [
+   "quadriceps"
+  ],
+  "secondaryMuscles": [
+   "glutes",
+   "abdominals"
+  ],
+  "instructions": [
+   "Wedge one end of a barbell into a landmine or corner and hold the other end against your chest with both hands.",
+   "Stand with your feet about shoulder width apart and your core braced.",
+   "Squat down until your thighs are at least parallel to the floor, keeping your chest up.",
+   "Drive through your heels to stand back up."
+  ]
+ },
+ {
+  "id": "Landmine_Romanian_Deadlift",
+  "name": "Romanian Deadlift (Landmine)",
+  "art": "wg:landmine-romanian-deadlift",
+  "category": "strength",
+  "level": "intermediate",
+  "force": "pull",
+  "mechanic": "compound",
+  "equipment": "barbell",
+  "primaryMuscles": [
+   "hamstrings"
+  ],
+  "secondaryMuscles": [
+   "glutes",
+   "lower back"
+  ],
+  "instructions": [
+   "Wedge one end of a barbell into a landmine or corner and hold the other end with both hands in front of your thighs.",
+   "With a flat back and softly bent knees, push your hips back and lower the bar along your legs.",
+   "Go down until you feel a strong stretch in your hamstrings.",
+   "Drive your hips forward to stand tall, squeezing your glutes at the top."
+  ]
+ },
+ {
+  "id": "Smith_Machine_Good_Morning",
+  "name": "Good Morning (Smith Machine)",
+  "art": "ek:0102",
+  "category": "strength",
+  "level": "intermediate",
+  "force": "pull",
+  "mechanic": "compound",
+  "equipment": "machine",
+  "primaryMuscles": [
+   "lower back"
+  ],
+  "secondaryMuscles": [
+   "hamstrings",
+   "glutes"
+  ],
+  "instructions": [
+   "Set the Smith bar across your upper back and unrack it, standing with your feet about shoulder width apart.",
+   "Keeping your back flat and knees softly bent, push your hips back and lean your torso forward.",
+   "Lower until your torso is roughly parallel to the floor or you feel a strong hamstring stretch.",
+   "Drive your hips forward to stand tall, and re-hook the bar when you finish."
+  ]
+ },
+ {
+  "id": "Smith_Machine_Deadlift",
+  "name": "Deadlift (Smith Machine)",
+  "art": "ek:0100",
+  "category": "strength",
+  "level": "beginner",
+  "force": "pull",
+  "mechanic": "compound",
+  "equipment": "machine",
+  "primaryMuscles": [
+   "lower back"
+  ],
+  "secondaryMuscles": [
+   "hamstrings",
+   "glutes",
+   "quadriceps",
+   "calves"
+  ],
+  "instructions": [
+   "Set the bar low and stand with your feet hip width apart, the bar over your mid-foot.",
+   "Hinge at your hips and bend your knees to grip the bar just outside your legs, back flat and chest up.",
+   "Drive through your feet to stand tall, turning the hooks to unrack as you lift.",
+   "Lower the bar under control back to the start."
+  ]
+ },
+ {
+  "id": "Banded_Incline_Bench_Press",
+  "name": "Incline Bench Press (Banded)",
+  "art": "ek:0044",
+  "category": "strength",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "bands",
+  "primaryMuscles": [
+   "chest"
+  ],
+  "secondaryMuscles": [
+   "shoulders",
+   "triceps"
+  ],
+  "instructions": [
+   "Set a bench to a low incline and loop a resistance band around your back or the bench, holding an end in each hand at chest level.",
+   "Sit back with your feet planted and shoulder blades pulled together.",
+   "Press your hands up and away from your chest until your arms are extended.",
+   "Lower slowly, keeping tension on the band."
+  ]
+ },
+ {
+  "id": "Banded_Kickback",
+  "name": "Kickback (Banded)",
+  "art": "wg:banded-kickback",
+  "category": "strength",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "isolation",
+  "equipment": "bands",
+  "primaryMuscles": [
+   "glutes"
+  ],
+  "secondaryMuscles": [
+   "hamstrings",
+   "abdominals"
+  ],
+  "instructions": [
+   "Anchor a resistance band low and loop the other end around one ankle, or place a band around both ankles.",
+   "Stand tall, holding a support for balance, with your core braced.",
+   "Kick the working leg straight back, squeezing your glute without arching your lower back.",
+   "Return slowly to the start, then switch legs after your reps."
+  ]
+ },
+ {
+  "id": "Burpee",
+  "name": "Burpee",
+  "art": "wg:burpee",
+  "category": "plyometrics",
+  "level": "beginner",
+  "force": "push",
+  "mechanic": "compound",
+  "equipment": "body only",
+  "primaryMuscles": [
+   "quadriceps"
+  ],
+  "secondaryMuscles": [
+   "chest",
+   "shoulders",
+   "triceps",
+   "abdominals"
+  ],
+  "instructions": [
+   "Stand with your feet shoulder width apart, then squat down and place your hands on the floor.",
+   "Jump or step your feet back into a plank position, and lower your chest to the floor if you want a push-up.",
+   "Jump or step your feet back under your hips.",
+   "Explode up into a jump with your arms overhead, and repeat."
+  ]
+ }
+]

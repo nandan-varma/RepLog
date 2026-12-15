@@ -48,7 +48,7 @@ function useAppearance(settings: Settings | undefined) {
 }
 
 function App() {
-  const settings = useLive(getSettings, []);
+  const settings = useLive(getSettings, [], ['kv']);
   useAppearance(settings);
   useEffect(() => {
     if (settings) SplashScreen.hide();
@@ -84,7 +84,11 @@ function Navigation({ onboarded }: { onboarded: boolean }) {
         </Stack.Protected>
         <Stack.Protected guard={onboarded}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
-          <Stack.Screen name="workout/[id]" options={{ presentation: 'modal', headerTransparent: false }} />
+          <Stack.Screen
+            name="workout/[id]"
+            // A past workout's title is its date, set by the screen once it loads; empty until then, never the route name.
+            options={({ route }) => ({ title: (route.params as { id?: string } | undefined)?.id === 'active' ? 'Workout' : '', presentation: 'modal', headerTransparent: false })}
+          />
           <Stack.Screen name="picker" options={{ presentation: 'modal', title: 'Add exercises', headerTransparent: false }} />
           <Stack.Screen
             name="reorder"
@@ -112,6 +116,7 @@ function Navigation({ onboarded }: { onboarded: boolean }) {
             options={{ presentation: 'formSheet', sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, title: 'Chats', headerTransparent: false }}
           />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="credits" options={{ title: 'Credits' }} />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>

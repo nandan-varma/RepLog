@@ -11,9 +11,11 @@ import { begin } from '@/components/cards';
 import { DateField } from '@/components/date-field';
 import { ExerciseBlock } from '@/components/exercise-block';
 import { Glyph } from '@/components/glyph';
+import { HeaderActions } from '@/components/header-actions';
 import { RestBar } from '@/components/rest-bar';
 import { Ticker } from '@/components/ticker';
 import { SetKeyboardToolbar } from '@/components/set-keyboard';
+import { Bone, Line, Panel, SkeletonScreen, StatBone } from '@/components/skeleton';
 import { Empty, Stat } from '@/components/ui';
 import { deleteWorkout, discardWorkout, finishWorkout, repeatWorkout, routineFromWorkout, updateWorkout } from '@/db/actions';
 import { useLive } from '@/db/live';
@@ -22,9 +24,12 @@ import { useNow } from '@/hooks/use-now';
 import { useCatalog } from '@/lib/catalog';
 import { formatClock, formatDay, formatDuration } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
-import { enter, pop } from '@/lib/motion';
+import { enterAt, pop } from '@/lib/motion';
 import { type Unit, useSettings } from '@/lib/settings';
 import { formatCompact, formatSet, toDisplay } from '@/lib/units';
+
+/** Entrance slots taken by the header content before the first exercise block. */
+const FIRST_BLOCK = 2;
 
 const volumeOf = (w: Workout, onlyDone: boolean) =>
   w.exercises
@@ -46,11 +51,19 @@ export default function WorkoutScreen() {
     };
   }, [live, settings.keepAwake]);
 
-  if (workout === undefined) return null;
+  if (workout === undefined) {
+    return (
+      <>
+        <PendingToolbar live={live} />
+        <WorkoutSkeleton live={live} />
+      </>
+    );
+  }
   if (workout === null) {
     return (
       <>
         <Stack.Screen options={{ title: '' }} />
+        <PendingToolbar live={live} />
         <Empty glyph="dumbbell" title={live ? 'No workout running' : 'Workout not found'} body={live ? 'Start one from the Train tab.' : undefined} />
       </>
     );
@@ -58,8 +71,79 @@ export default function WorkoutScreen() {
   return live ? <LiveWorkout workout={workout} unit={settings.unit} /> : <PastWorkout workout={workout} unit={settings.unit} celebrate={!!params.done} />;
 }
 
+/**
+ * The header while the workout loads or is missing: same buttons in the same places as the loaded screen, so
+ * the modal can always be dismissed and nothing jumps when the real toolbar takes over. Actions that need the
+ * workout are disabled.
+ */
+function PendingToolbar({ live }: { live: boolean }) {
+  return (
+    <HeaderActions
+      left={live ? [{ label: 'Minimize', icon: 'chevron.down', onPress: () => router.back() }] : undefined}
+      right={[
+        { label: 'More', items: [], disabled: true },
+        live ? { label: 'Finish', style: 'prominent', disabled: true } : { label: 'Done', style: 'done', onPress: () => router.back() },
+      ]}
+    />
+  );
+}
+
+/** Mirrors the page: name and notes, stats (in a summary card once finished), then exercise blocks. */
+function WorkoutSkeleton({ live }: { live: boolean }) {
+  const header = (
+    <View className="gap-1">
+      <Line size="title1" width="55%" />
+      <Line size="body" width="35%" />
+    </View>
+  );
+  return (
+    <SkeletonScreen className="gap-4 pt-1">
+      {live ? (
+        <>
+          {header}
+          <View className="flex-row gap-4">
+            <StatBone className="flex-1" />
+            <StatBone className="flex-1" />
+          </View>
+          <Bone className="h-1.5 rounded-full" />
+        </>
+      ) : (
+        <>
+          <Panel className="gap-4 p-5">
+            {header}
+            <View className="flex-row gap-4">
+              <StatBone className="flex-1" />
+              <StatBone className="flex-1" />
+              <StatBone className="flex-1" />
+            </View>
+          </Panel>
+          <Panel className="h-[52px] rounded-2xl" />
+        </>
+      )}
+      {[0, 1].map((i) => (
+        <Panel key={i} className="gap-2 p-3">
+          <View className="h-11 flex-row items-center gap-3">
+            <Bone className="h-11 w-11 rounded-xl" />
+            <View className="flex-1">
+              <Line size="body" width="50%" />
+              <Line size="footnote" width="30%" />
+            </View>
+          </View>
+          {[0, 1, 2].map((s) => (
+            <View key={s} className="h-12 justify-center">
+              <Bone className="h-8 rounded-xl" />
+            </View>
+          ))}
+        </Panel>
+      ))}
+    </SkeletonScreen>
+  );
+}
+
 function Exercises({ workout, unit, live, onPr }: { workout: Workout; unit: Unit; live: boolean; onPr?: (exerciseId: string, set: WorkoutSet) => void }) {
   const groups = workout.exercises.map((e) => e.superset);
+  // Blocks present on first render cascade in after the header; ones added later enter on their own.
+  const [initial] = useState(workout.exercises.length);
   return (
     <>
       {workout.exercises.map((exercise, i) => {
@@ -74,6 +158,7 @@ function Exercises({ workout, unit, live, onPr }: { workout: Workout; unit: Unit
             inSuperset={inSuperset}
             isLast={i === workout.exercises.length - 1}
             onPr={onPr}
+            index={i < initial ? i + FIRST_BLOCK : 0}
           />
         );
       })}
@@ -125,8 +210,16 @@ function LiveWorkout({ workout, unit }: { workout: Workout; unit: Unit }) {
             {
               text: 'Finish',
               onPress: async () => {
-                await finishWorkout(workout.id);
-                haptic.success();
+                const result = await finishWorkout(workout.id);
+                if (result.removed) {
+                  toast.show({ variant: 'warning', label: 'Nothing was logged, so the workout was removed.' });
+                  router.back();
+                  return;
+                }
+                if (result.healthError) {
+                  haptic.error();
+                  toast.show({ variant: 'warning', label: `Saved. Couldn’t save to Apple Health: ${result.healthError}` });
+                } else haptic.success();
                 router.replace({ pathname: '/workout/[id]', params: { id: workout.id, done: '1' } });
               },
             },
@@ -164,22 +257,19 @@ function LiveWorkout({ workout, unit }: { workout: Workout; unit: Unit }) {
           headerTitle: () => <Ticker value={formatClock((now - workout.startedAt.getTime()) / 1000)} className="text-body font-semibold text-foreground" />,
         }}
       />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button icon="chevron.down" accessibilityLabel="Minimize" onPress={() => router.back()} />
-      </Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More">
-          <Stack.Toolbar.MenuAction icon="arrow.up.arrow.down" onPress={() => router.push({ pathname: '/reorder', params: { workout: String(workout.id) } })}>
-            Reorder exercises
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="trash" destructive onPress={discard}>
-            Discard workout
-          </Stack.Toolbar.MenuAction>
-        </Stack.Toolbar.Menu>
-        <Stack.Toolbar.Button variant="prominent" onPress={finish}>
-          Finish
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <HeaderActions
+        left={[{ label: 'Minimize', icon: 'chevron.down', onPress: () => router.back() }]}
+        right={[
+          {
+            label: 'More',
+            items: [
+              { label: 'Reorder exercises', icon: 'arrow.up.arrow.down', onPress: () => router.push({ pathname: '/reorder', params: { workout: String(workout.id) } }) },
+              { label: 'Discard workout', icon: 'trash', destructive: true, onPress: discard },
+            ],
+          },
+          { label: 'Finish', style: 'prominent', onPress: finish },
+        ]}
+      />
 
       <ScrollView
         automaticallyAdjustKeyboardInsets
@@ -188,25 +278,31 @@ function LiveWorkout({ workout, unit }: { workout: Workout; unit: Unit }) {
         showsVerticalScrollIndicator={false}
         contentContainerClassName="gap-4 px-4 pb-44 pt-3"
       >
-        <NameAndNotes workout={workout} />
-        <View className="flex-row gap-4">
-          <Stat className="flex-1" glyph="check" label="Sets" value={`${done}/${all.length}`} />
-          <Stat className="flex-1" glyph="dumbbell" label={`Volume ${unit}`} value={formatCompact(toDisplay(volumeOf(workout, true), unit))} />
-        </View>
-        <View className="h-1.5 overflow-hidden rounded-full bg-default">
-          <Animated.View className="h-full rounded-full bg-accent" style={{ width: `${all.length ? (done / all.length) * 100 : 0}%` }} />
-        </View>
+        <Animated.View entering={enterAt(0)}>
+          <NameAndNotes workout={workout} />
+        </Animated.View>
+        <Animated.View entering={enterAt(1)} className="gap-4">
+          <View className="flex-row gap-4">
+            <Stat className="flex-1" glyph="check" label="Sets" value={`${done}/${all.length}`} />
+            <Stat className="flex-1" glyph="dumbbell" label="Volume" value={formatCompact(toDisplay(volumeOf(workout, true), unit))} unit={unit} />
+          </View>
+          <View className="h-1.5 overflow-hidden rounded-full bg-default">
+            <View className="h-full rounded-full bg-accent" style={{ width: `${all.length ? (done / all.length) * 100 : 0}%` }} />
+          </View>
+        </Animated.View>
 
         {workout.exercises.length ? (
           <Exercises workout={workout} unit={unit} live onPr={onPr} />
         ) : (
-          <Empty glyph="dumbbell" title="Add your first exercise" body="Search 870+ exercises with photos, or create your own." />
+          <Empty glyph="dumbbell" title="Add your first exercise" body="Search exercises, or create your own." />
         )}
 
-        <Button size="lg" variant="secondary" onPress={() => router.push({ pathname: '/picker', params: { mode: 'add', target: String(workout.id) } })}>
-          <Glyph name="add" size={16} tone="accent" weight="bold" />
-          <Button.Label>Add exercises</Button.Label>
-        </Button>
+        <Animated.View entering={enterAt(FIRST_BLOCK + 2)}>
+          <Button size="lg" variant="secondary" onPress={() => router.push({ pathname: '/picker', params: { mode: 'add', target: String(workout.id) } })}>
+            <Glyph name="add" size={16} tone="accent" weight="bold" />
+            <Button.Label>Add exercises</Button.Label>
+          </Button>
+        </Animated.View>
       </ScrollView>
 
       {workout.restEndsAt ? <RestBar workoutId={workout.id} endsAt={workout.restEndsAt} total={workout.restSeconds ?? 90} /> : null}
@@ -249,28 +345,24 @@ function PastWorkout({ workout, unit, celebrate }: { workout: Workout; unit: Uni
   return (
     <View className="flex-1">
       <Stack.Screen options={{ title: formatDay(workout.startedAt) }} />
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More">
-          <Stack.Toolbar.MenuAction icon="arrow.clockwise" onPress={() => begin(() => repeatWorkout(workout.id))}>
-            Repeat workout
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction
-            icon="plus.square.on.square"
-            onPress={() => routineFromWorkout(workout.id).then(() => toast.show({ variant: 'success', label: 'Saved as routine' }))}
-          >
-            Save as routine
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="square.and.arrow.up" onPress={share}>
-            Share summary
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="trash" destructive onPress={remove}>
-            Delete workout
-          </Stack.Toolbar.MenuAction>
-        </Stack.Toolbar.Menu>
-        <Stack.Toolbar.Button variant="done" onPress={() => router.back()}>
-          Done
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <HeaderActions
+        right={[
+          {
+            label: 'More',
+            items: [
+              { label: 'Repeat workout', icon: 'arrow.clockwise', onPress: () => begin(() => repeatWorkout(workout.id)) },
+              {
+                label: 'Save as routine',
+                icon: 'plus.square.on.square',
+                onPress: () => routineFromWorkout(workout.id).then(() => toast.show({ variant: 'success', label: 'Saved as routine' })),
+              },
+              { label: 'Share summary', icon: 'square.and.arrow.up', onPress: share },
+              { label: 'Delete workout', icon: 'trash', destructive: true, onPress: remove },
+            ],
+          },
+          { label: 'Done', style: 'done', onPress: () => router.back() },
+        ]}
+      />
 
       <ScrollView
         automaticallyAdjustKeyboardInsets
@@ -279,6 +371,7 @@ function PastWorkout({ workout, unit, celebrate }: { workout: Workout; unit: Uni
         showsVerticalScrollIndicator={false}
         contentContainerClassName="gap-4 px-4 pb-24 pt-3"
       >
+        <Animated.View entering={enterAt(0)}>
         <View ref={summary} collapsable={false} className="gap-4 rounded-3xl bg-surface p-5">
           {celebrate ? (
             <Animated.View entering={pop} className="flex-row items-center gap-3">
@@ -295,21 +388,24 @@ function PastWorkout({ workout, unit, celebrate }: { workout: Workout; unit: Uni
           <View className="flex-row gap-4">
             <Stat className="flex-1" glyph="clock" label="Time" value={formatDuration(duration)} />
             <Stat className="flex-1" glyph="check" label="Sets" value={String(sets)} />
-            <Stat className="flex-1" glyph="dumbbell" label={unit} value={formatCompact(toDisplay(volumeOf(workout, false), unit))} />
+            <Stat className="flex-1" glyph="dumbbell" label="Volume" value={formatCompact(toDisplay(volumeOf(workout, false), unit))} unit={unit} />
           </View>
         </View>
+        </Animated.View>
 
-        <Animated.View entering={enter} className="flex-row items-center justify-between rounded-2xl bg-surface px-4 py-2">
+        <Animated.View entering={enterAt(1)} className="flex-row items-center justify-between rounded-2xl bg-surface px-4 py-2">
           <Text className="text-body font-medium text-foreground">Started</Text>
           <DateField value={workout.startedAt} mode="datetime" maximumDate={new Date()} onChange={moveTo} />
         </Animated.View>
 
         <Exercises workout={workout} unit={unit} live={false} />
 
-        <Button size="lg" variant="secondary" onPress={() => router.push({ pathname: '/picker', params: { mode: 'add', target: String(workout.id) } })}>
-          <Glyph name="add" size={16} tone="accent" weight="bold" />
-          <Button.Label>Add exercises</Button.Label>
-        </Button>
+        <Animated.View entering={enterAt(FIRST_BLOCK + 2)}>
+          <Button size="lg" variant="secondary" onPress={() => router.push({ pathname: '/picker', params: { mode: 'add', target: String(workout.id) } })}>
+            <Glyph name="add" size={16} tone="accent" weight="bold" />
+            <Button.Label>Add exercises</Button.Label>
+          </Button>
+        </Animated.View>
       </ScrollView>
     </View>
   );

@@ -1,6 +1,6 @@
 import type { Exercise } from 'replog-shared';
 
-import { getSetsSince, listWorkouts } from '@/db/queries';
+import { getLifetimeTotals, getSetsSince, getWorkoutDates, listWorkoutsSince } from '@/db/queries';
 import { addDays, startOfDay } from '@/lib/format';
 import { startOfWeek, streakWeeks } from '@/lib/weeks';
 
@@ -22,11 +22,16 @@ export interface Stats {
 export async function computeStats(get: (id: string) => Exercise): Promise<Stats> {
   const thisMonday = startOfWeek(new Date());
   const heatmapStart = addDays(thisMonday, -(WEEKS - 1) * 7);
-  const [all, recentSets] = await Promise.all([listWorkouts(), getSetsSince(heatmapStart)]);
+  // The heatmap window covers the weekly chart and this week; lifetime figures and streaks come from SQL over all history.
+  const [all, recentSets, totals, dates] = await Promise.all([
+    listWorkoutsSince(heatmapStart),
+    getSetsSince(heatmapStart),
+    getLifetimeTotals(),
+    getWorkoutDates(),
+  ]);
 
   const days = new Map<number, number>();
   for (const w of all) {
-    if (w.startedAt < heatmapStart) break;
     const key = startOfDay(w.startedAt).getTime();
     days.set(key, (days.get(key) ?? 0) + Math.max(w.volume, 1));
   }
@@ -54,10 +59,10 @@ export async function computeStats(get: (id: string) => Exercise): Promise<Stats
     heatmapStart,
     weeklyVolume,
     thisWeek: all.filter((w) => w.startedAt.getTime() >= weekStart).length,
-    streakWeeks: streakWeeks(all.map((w) => w.startedAt), new Date()),
-    totalWorkouts: all.length,
-    totalHours: all.reduce((h, w) => h + (w.endedAt!.getTime() - w.startedAt.getTime()) / 3_600_000, 0),
-    totalVolume: all.reduce((sum, w) => sum + w.volume, 0),
+    streakWeeks: streakWeeks(dates, new Date()),
+    totalWorkouts: totals.workouts,
+    totalHours: totals.hours,
+    totalVolume: totals.volume,
     muscles: [...muscleSets].map(([muscle, sets]) => ({ muscle, sets })).sort((a, b) => b.sets - a.sets),
   };
 }
