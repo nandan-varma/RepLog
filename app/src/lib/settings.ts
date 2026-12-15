@@ -32,6 +32,8 @@ export const settingsSchema = z.object({
   equipment: z.enum(['gym', 'dumbbells', 'none']).default('gym'),
   unit: z.enum(['kg', 'lb']).default('kg'),
   restSeconds: z.number().int().min(0).max(600).default(90),
+  /** Workouts a week you're aiming for; drives the weekly ring on Today. */
+  weeklyGoal: z.number().int().min(1).max(7).default(3),
   theme: z.enum(['system', 'light', 'dark']).default('system'),
   accent: z.enum(Object.keys(ACCENTS) as [Accent, ...Accent[]]).default('ember'),
   barWeight: z.number().positive().default(UNIT_DEFAULTS.kg.barWeight),

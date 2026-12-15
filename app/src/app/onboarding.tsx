@@ -79,12 +79,12 @@ export default function Onboarding() {
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 12 }}>
       <Animated.View key={step} entering={enterStep} exiting={FadeOutLeft.duration(140)} className="flex-1">
         <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="grow gap-7 px-6 pb-6">
-          <View className="h-20 w-20 items-center justify-center rounded-[28px] bg-accent">
+          <View className="h-20 w-20 items-center justify-center rounded-3xl bg-accent">
             <Glyph name={s.glyph} size={38} tone="accent-foreground" bounce={step} />
           </View>
           <View className="gap-2">
-            <Text className="text-4xl font-bold tracking-tight text-foreground">{s.title}</Text>
-            <Text className="text-lg leading-7 text-muted">{s.body}</Text>
+            <Text className="text-large-title font-bold tracking-tight text-foreground">{s.title}</Text>
+            <Text className="text-body leading-7 text-muted">{s.body}</Text>
           </View>
           {s.content}
         </ScrollView>
@@ -115,7 +115,7 @@ function Feature({ glyph, text }: { glyph: GlyphName; text: string }) {
       <View className="h-11 w-11 items-center justify-center rounded-2xl bg-accent/12">
         <Glyph name={glyph} tone="accent" />
       </View>
-      <Text className="min-w-0 flex-1 text-base font-medium text-foreground">{text}</Text>
+      <Text className="min-w-0 flex-1 text-body font-medium text-foreground">{text}</Text>
     </View>
   );
 }
@@ -130,10 +130,10 @@ function Choice({ title, body, selected, onPress }: { title: string; body: strin
       className={`flex-row items-center gap-3 rounded-2xl border-2 px-4 py-3 ${selected ? 'border-accent bg-accent/8' : 'border-transparent bg-surface'}`}
     >
       <View className="min-w-0 flex-1">
-        <Text className="text-base font-semibold text-foreground" numberOfLines={1}>
+        <Text className="text-body font-semibold text-foreground" numberOfLines={1}>
           {title}
         </Text>
-        <Text className="text-sm text-muted" numberOfLines={1}>
+        <Text className="text-subhead text-muted" numberOfLines={1}>
           {body}
         </Text>
       </View>

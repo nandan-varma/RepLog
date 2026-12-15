@@ -5,6 +5,9 @@ import { WorkoutMiniBar } from '@/components/workout-mini-bar';
 import { useLive } from '@/db/live';
 import { getActiveWorkout } from '@/db/queries';
 
+// Without this the first tab is whichever group sorts first, (coach), so finishing onboarding opened Coach.
+export const unstable_settings = { anchor: '(train)' };
+
 export default function TabsLayout() {
   const workout = useLive(getActiveWorkout, []);
   const accent = useThemeColor('accent');

@@ -50,7 +50,13 @@ export function MuscleMap({ muscles, height = 180, onSelect }: MuscleMapProps) {
   const press = onSelect ? (part: ExtendedBodyPart) => part.slug && SLUG_TO_MUSCLE[part.slug] && onSelect(SLUG_TO_MUSCLE[part.slug]!) : undefined;
 
   return (
-    <View className="flex-row items-center justify-center" style={{ height }}>
+    <View
+      className="flex-row items-center justify-center"
+      style={{ height }}
+      // A picture unless it's a picker: VoiceOver shouldn't read the SVG's "male-body-front".
+      accessibilityElementsHidden={!onSelect}
+      importantForAccessibility={onSelect ? 'auto' : 'no-hide-descendants'}
+    >
       {(['front', 'back'] as const).map((side) => (
         <Body
           key={side}

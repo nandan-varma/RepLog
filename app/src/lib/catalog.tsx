@@ -65,8 +65,8 @@ export function buildCatalog(custom: (typeof customExercises.$inferSelect)[]): C
     all,
     get: (id) => byId.get(id) ?? fromCustom({ id, name: 'Unknown exercise', muscle: null, equipment: null }),
     search: (query, { muscle, equipment } = {}) => {
-      const q = query.trim();
-      const found = q ? fuse.search(q).map((r) => r.item) : all;
+      const q = query.trim().toLowerCase();
+      const found = q ? rank(q, fuse.search(q).map((r) => r.item)) : all;
       return found.filter(
         (e) => (!muscle || e.primaryMuscles.includes(muscle)) && (!equipment || e.equipment === equipment),
       );
@@ -74,7 +74,17 @@ export function buildCatalog(custom: (typeof customExercises.$inferSelect)[]): C
   };
 }
 
-export const loadCatalog = async () => buildCatalog(await db.select().from(customExercises));
+/** Name starts with the query, then a word does, then it contains it, then fuzzy matches. Short queries skip fuzzy noise. */
+function rank(q: string, found: Exercise[]) {
+  const score = (e: Exercise) => {
+    const name = e.name.toLowerCase();
+    if (name.startsWith(q)) return 0;
+    if (name.split(/[\s\-/(]+/).some((w) => w.startsWith(q))) return 1;
+    return name.includes(q) ? 2 : 3;
+  };
+  const scored = found.map((e, i) => ({ e, i, s: score(e) })).filter((x) => q.length > 2 || x.s < 3);
+  return scored.sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.e);
+}
 
 const bundledById = new Map(bundledExercises.map((e) => [e.id, e]));
 

@@ -45,7 +45,7 @@ function analyse(rows: ExerciseSet[]) {
 }
 
 export default function ExerciseScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, overModal } = useLocalSearchParams<{ id: string; overModal?: string }>();
   const exercise = useCatalog().get(id);
   const rows = useLive(() => getExerciseSets(id), [id]);
   const { unit } = useSettings();
@@ -59,6 +59,11 @@ export default function ExerciseScreen() {
   return (
     <>
       <Stack.Screen options={{ title: '' }} />
+      {overModal ? (
+        <Stack.Toolbar placement="left">
+          <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.back()} />
+        </Stack.Toolbar>
+      ) : null}
       <Stack.Toolbar placement="right">
         {isCustom(id) ? (
           <Stack.Toolbar.Button icon="pencil" accessibilityLabel="Edit" onPress={() => router.push({ pathname: '/exercise/edit', params: { id } })} />
@@ -68,12 +73,12 @@ export default function ExerciseScreen() {
       <Screen contentContainerClassName="gap-6">
         <Animated.View entering={enter} className="gap-3">
           <ExerciseDemo exercise={exercise} />
-          <Text className="text-3xl font-bold tracking-tight text-foreground">{exercise.name}</Text>
+          <Text className="text-title1 font-bold tracking-tight text-foreground">{exercise.name}</Text>
           {meta.length ? (
             <View className="flex-row flex-wrap gap-1.5">
               {meta.map((m) => (
                 <View key={m} className="rounded-full bg-surface px-3 py-1.5">
-                  <Text className="text-sm font-medium text-foreground">{capitalize(m)}</Text>
+                  <Text className="text-subhead font-medium text-foreground">{capitalize(m)}</Text>
                 </View>
               ))}
             </View>
@@ -87,13 +92,13 @@ export default function ExerciseScreen() {
             </View>
             <View className="min-w-0 flex-1 gap-3">
               <View>
-                <Text className="text-xs font-semibold uppercase tracking-wide text-accent">Primary</Text>
-                <Text className="text-base font-medium text-foreground">{exercise.primaryMuscles.map(capitalize).join(', ')}</Text>
+                <Text className="text-footnote font-semibold uppercase tracking-wide text-accent">Primary</Text>
+                <Text className="text-body font-medium text-foreground">{exercise.primaryMuscles.map(capitalize).join(', ')}</Text>
               </View>
               {exercise.secondaryMuscles.length ? (
                 <View>
-                  <Text className="text-xs font-semibold uppercase tracking-wide text-muted">Also works</Text>
-                  <Text className="text-sm text-foreground/80">{exercise.secondaryMuscles.map(capitalize).join(', ')}</Text>
+                  <Text className="text-footnote font-semibold uppercase tracking-wide text-muted">Also works</Text>
+                  <Text className="text-subhead text-foreground/80">{exercise.secondaryMuscles.map(capitalize).join(', ')}</Text>
                 </View>
               ) : null}
             </View>
@@ -124,15 +129,15 @@ export default function ExerciseScreen() {
             {stats.list.slice(0, 12).map((s, i) => (
               <Animated.View key={s.workoutId} entering={enterAt(i)} className="flex-row gap-3 rounded-2xl bg-surface p-3">
                 <View className="w-20">
-                  <Text className="text-sm font-semibold text-foreground">{formatDay(s.date)}</Text>
+                  <Text className="text-subhead font-semibold text-foreground">{formatDay(s.date)}</Text>
                   {s.best === stats.best && s.best > 0 ? (
                     <View className="mt-1 flex-row items-center gap-1">
                       <Glyph name="trophy" size={11} tone="warning" />
-                      <Text className="text-[11px] font-bold text-warning">RECORD</Text>
+                      <Text className="text-caption2 font-bold text-warning">RECORD</Text>
                     </View>
                   ) : null}
                 </View>
-                <Text className="min-w-0 flex-1 text-sm leading-6 text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
+                <Text className="min-w-0 flex-1 text-subhead leading-6 text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
                   {s.sets.map((r) => formatSet(r.weight, r.reps, unit)).join('   ')}
                 </Text>
               </Animated.View>
@@ -146,9 +151,9 @@ export default function ExerciseScreen() {
               {exercise.instructions.map((step, i) => (
                 <View key={i} className="flex-row gap-3">
                   <View className="h-6 w-6 items-center justify-center rounded-full bg-accent/15">
-                    <Text className="text-xs font-bold text-accent">{i + 1}</Text>
+                    <Text className="text-footnote font-bold text-accent">{i + 1}</Text>
                   </View>
-                  <Text className="min-w-0 flex-1 text-[15px] leading-6 text-foreground">{step}</Text>
+                  <Text className="min-w-0 flex-1 text-subhead leading-6 text-foreground">{step}</Text>
                 </View>
               ))}
             </View>

@@ -33,7 +33,7 @@ export default function Weigh() {
 
   return (
     <View className="gap-6 px-5 pt-7" style={{ paddingBottom: insets.bottom + 16 }}>
-      <Text className="text-center text-lg font-semibold text-foreground">Body weight</Text>
+      <Text className="text-center text-body font-semibold text-foreground">Body weight</Text>
       <View className="flex-row items-baseline justify-center gap-2">
         <TextInput
           value={text}
@@ -41,11 +41,11 @@ export default function Weigh() {
           placeholder={placeholder}
           keyboardType="decimal-pad"
           autoFocus
-          className="min-w-[120px] text-center text-6xl font-bold text-foreground"
+          className="min-w-[120px] text-center text-hero font-bold text-foreground"
           placeholderTextColorClassName="accent-muted"
           style={{ fontVariant: ['tabular-nums'] }}
         />
-        <Text className="text-2xl font-semibold text-muted">{unit}</Text>
+        <Text className="text-title2 font-semibold text-muted">{unit}</Text>
       </View>
       <Button size="lg" isDisabled={!(value > 0)} onPress={save}>
         <Button.Label>Save to Health</Button.Label>

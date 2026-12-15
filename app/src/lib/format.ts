@@ -1,8 +1,10 @@
 const day = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const dayYear = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 export const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+/** Calendar days, not 24-hour blocks, so local midnight survives daylight-saving changes. */
+export const addDays = (d: Date, days: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, d.getHours(), d.getMinutes());
 
 export function formatDay(date: Date) {
   const days = Math.round((startOfDay(new Date()).getTime() - startOfDay(date).getTime()) / 86_400_000);
@@ -11,7 +13,14 @@ export function formatDay(date: Date) {
   return date.getFullYear() === new Date().getFullYear() ? day.format(date) : dayYear.format(date);
 }
 
-export const formatTime = (date: Date) => time.format(date);
+/** "today", "yesterday", "3 days ago", then a date. */
+export function formatAgo(date: Date) {
+  const days = Math.round((startOfDay(new Date()).getTime() - startOfDay(date).getTime()) / 86_400_000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 7) return `${days} days ago`;
+  return formatDay(date);
+}
 
 export function formatDuration(ms: number) {
   const minutes = Math.max(1, Math.round(ms / 60_000));
@@ -30,10 +39,5 @@ export function formatClock(totalSeconds: number) {
 export const formatRest = (seconds: number) =>
   seconds === 0 ? 'Off' : seconds < 60 ? `${seconds}s` : seconds % 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : `${seconds / 60} min`;
 
-export function greeting(name: string) {
-  const hour = new Date().getHours();
-  const part = hour < 5 ? 'Late night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  return name ? `${part}, ${name}` : part;
-}
 
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

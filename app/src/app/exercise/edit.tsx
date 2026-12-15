@@ -69,7 +69,7 @@ export default function EditExercise() {
           <View className="rounded-3xl bg-surface py-3">
             <MuscleMap muscles={muscle ? { [muscle]: 3 } : {}} height={220} onSelect={(m) => { haptic.tap(); setMuscle(m); }} />
           </View>
-          <Text className="px-1 text-sm text-muted">Tap the body or pick below.</Text>
+          <Text className="px-1 text-subhead text-muted">Tap the body or pick below.</Text>
           <View className="flex-row flex-wrap gap-2">
             {MUSCLES.map((m) => (
               <Chip key={m} variant={muscle === m ? 'primary' : 'secondary'} color={muscle === m ? 'accent' : 'default'} onPress={() => setMuscle(muscle === m ? null : m)}>

@@ -40,16 +40,16 @@ export default function Plates() {
     <View className="gap-6 px-5 pt-6" style={{ paddingBottom: insets.bottom + 16 }}>
       <View className="flex-row items-center justify-between">
         <Tap label="Less" onPress={() => change(-step * 2)} className="h-12 w-12 items-center justify-center rounded-full bg-surface">
-          <Text className="text-2xl font-semibold text-foreground">−</Text>
+          <Text className="text-title2 font-semibold text-foreground">−</Text>
         </Tap>
         <View className="items-center">
-          <Text className="text-5xl font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
+          <Text className="text-hero font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
             {formatNumber(total)}
           </Text>
-          <Text className="text-sm font-medium text-muted">{unit} total</Text>
+          <Text className="text-subhead font-medium text-muted">{unit} total</Text>
         </View>
         <Tap label="More" onPress={() => change(step * 2)} className="h-12 w-12 items-center justify-center rounded-full bg-surface">
-          <Text className="text-2xl font-semibold text-foreground">+</Text>
+          <Text className="text-title2 font-semibold text-foreground">+</Text>
         </Tap>
       </View>
 
@@ -68,12 +68,12 @@ export default function Plates() {
       <View className="gap-2 rounded-3xl bg-surface p-4">
         <View className="flex-row items-center gap-2">
           <Glyph name="plates" size={16} tone="accent" />
-          <Text className="text-base font-semibold text-foreground">Each side</Text>
+          <Text className="text-body font-semibold text-foreground">Each side</Text>
         </View>
-        <Text className="text-lg text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
+        <Text className="text-body text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
           {plates.length ? plates.map(formatNumber).join('  +  ') : 'Just the bar'}
         </Text>
-        <Text className="text-sm text-muted">
+        <Text className="text-subhead text-muted">
           Bar {formatNumber(bar)} {unit}
           {remainder > 0.01 ? ` · ${formatNumber(remainder * 2)} ${unit} can’t be made with your plates` : ''}
         </Text>

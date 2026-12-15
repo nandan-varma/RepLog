@@ -1,11 +1,11 @@
-import DateTimePicker from '@react-native-community/datetimepicker';
 import Constants from 'expo-constants';
 import { openBrowserAsync } from 'expo-web-browser';
-import { Input, ListGroup, useThemeColor, useToast } from 'heroui-native';
+import { ListGroup, useThemeColor, useToast } from 'heroui-native';
 import { type ReactNode, useState } from 'react';
-import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, Switch, Text, TextInput, View } from 'react-native';
 import { useUniwind } from 'uniwind';
 
+import { DateField } from '@/components/date-field';
 import { Glyph, type GlyphName } from '@/components/glyph';
 import { GlyphTile, Screen, Section, Segmented } from '@/components/ui';
 import { eraseAllData } from '@/db/actions';
@@ -60,12 +60,28 @@ export default function SettingsScreen() {
   return (
     <Screen contentContainerClassName="gap-8">
       <Section title="You">
-        <Input value={name} onChangeText={setName} onEndEditing={() => save({ name: name.trim() })} placeholder="Your first name" autoCapitalize="words" />
+        <TextInput
+          value={name}
+          onChangeText={setName}
+          onBlur={() => save({ name: name.trim() })}
+          placeholder="Your first name"
+          autoCapitalize="words"
+          textContentType="givenName"
+          returnKeyType="done"
+          accessibilityLabel="Your first name"
+          className="rounded-2xl bg-surface px-4 text-foreground"
+          // Explicit metrics: an inherited line height otherwise sinks single-line text on iOS.
+          style={{ height: 48, fontSize: 17, lineHeight: 22, paddingVertical: 0 }}
+          placeholderTextColorClassName="accent-muted"
+        />
       </Section>
 
       <Section title="Workouts">
         <Field label="Weights in">
           <Segmented value={s.unit} onChange={(unit) => save({ unit: unit as Settings['unit'] })} options={[['kg', 'Kilograms'], ['lb', 'Pounds']]} />
+        </Field>
+        <Field label="Workouts a week" hint="Your goal for the weekly ring on Today.">
+          <Segmented value={String(s.weeklyGoal)} onChange={(v) => save({ weeklyGoal: Number(v) })} options={[2, 3, 4, 5, 6].map((n) => [String(n), String(n)])} />
         </Field>
         <Field label="Rest timer" hint="Starts when you check off a set.">
           <Segmented value={String(s.restSeconds)} onChange={(v) => save({ restSeconds: Number(v) })} options={[0, 60, 90, 120, 180].map((n) => [String(n), formatRest(n)])} />
@@ -92,16 +108,18 @@ export default function SettingsScreen() {
                 <Pressable
                   key={p}
                   onPress={() => save({ plates: on ? s.plates.filter((x) => formatNumber(toDisplay(x, s.unit)) !== formatNumber(p)) : [...s.plates, toKg(p)] })}
-                  className={`h-11 min-w-[52px] items-center justify-center rounded-full px-3 ${on ? 'bg-accent' : 'bg-surface'}`}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  className={`h-11 min-w-[52px] items-center justify-center rounded-full border px-3 ${on ? 'border-accent bg-accent/15' : 'border-transparent bg-surface'}`}
                 >
-                  <Text className={`font-semibold ${on ? 'text-accent-foreground' : 'text-foreground'}`}>{formatNumber(p)}</Text>
+                  <Text className={`font-semibold ${on ? 'text-accent' : 'text-muted'}`}>{formatNumber(p)}</Text>
                 </Pressable>
               );
             })}
           </View>
         </Field>
         <Pressable onPress={() => save({ ...UNIT_DEFAULTS[s.unit] })} className="self-start px-1">
-          <Text className="text-sm font-medium text-accent">Reset gym setup</Text>
+          <Text className="text-subhead font-medium text-accent">Reset gym setup</Text>
         </Pressable>
       </Section>
 
@@ -152,25 +170,23 @@ export default function SettingsScreen() {
                   const next = on ? days.filter((d) => d !== day) : [...days, day];
                   setReminders(next.length ? { days: next, hour: reminderTime.getHours(), minute: reminderTime.getMinutes() } : null);
                 }}
-                className={`h-11 w-11 items-center justify-center rounded-full ${on ? 'bg-accent' : 'bg-surface'}`}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={weekdayName(day)}
+                className={`h-11 w-11 items-center justify-center rounded-full border ${on ? 'border-accent bg-accent/15' : 'border-transparent bg-surface'}`}
               >
-                <Text className={`text-sm font-semibold ${on ? 'text-accent-foreground' : 'text-foreground'}`}>{weekdayName(day).slice(0, 2)}</Text>
+                <Text className={`text-subhead font-semibold ${on ? 'text-accent' : 'text-muted'}`}>{weekdayName(day).slice(0, 2)}</Text>
               </Pressable>
             );
           })}
         </View>
         {s.reminders ? (
           <View className="flex-row items-center justify-between rounded-2xl bg-surface px-4 py-2">
-            <Text className="text-base text-foreground">Time</Text>
-            <DateTimePicker
-              value={reminderTime}
-              mode="time"
-              display="compact"
-              onChange={(_, d) => d && s.reminders && setReminders({ ...s.reminders, hour: d.getHours(), minute: d.getMinutes() })}
-            />
+            <Text className="text-body text-foreground">Time</Text>
+            <DateField value={reminderTime} mode="time" onChange={(d) => s.reminders && setReminders({ ...s.reminders, hour: d.getHours(), minute: d.getMinutes() })} />
           </View>
         ) : (
-          <Text className="px-1 text-sm text-muted">Pick days to get a nudge to train.</Text>
+          <Text className="px-1 text-subhead text-muted">Pick days to get a nudge to train.</Text>
         )}
       </Section>
 
@@ -181,7 +197,7 @@ export default function SettingsScreen() {
           <Row glyph="download" label="Import backup" onPress={run('Imported', importJson)} />
           <Row glyph="swap" label="Import from Strong or Hevy" onPress={run('Imported', importCsv)} />
         </ListGroup>
-        <Text className="px-1 text-sm text-muted">Everything stays on this phone unless you export it.</Text>
+        <Text className="px-1 text-subhead text-muted">Everything stays on this phone unless you export it.</Text>
       </Section>
 
       <Section title="About">
@@ -198,9 +214,9 @@ export default function SettingsScreen() {
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <View className="gap-2">
-      <Text className="px-1 text-sm font-semibold text-muted">{label}</Text>
+      <Text className="px-1 text-subhead font-semibold text-muted">{label}</Text>
       {children}
-      {hint ? <Text className="px-1 text-xs text-muted">{hint}</Text> : null}
+      {hint ? <Text className="px-1 text-footnote text-muted">{hint}</Text> : null}
     </View>
   );
 }
@@ -213,7 +229,7 @@ function Swatch({ accent, selected, onPress }: { accent: Accent; selected: boole
       <View className={`h-12 w-12 items-center justify-center rounded-full ${selected ? 'border-[3px] border-foreground' : ''}`} style={{ backgroundColor: color }}>
         {selected ? <Glyph name="check" size={16} color={ACCENTS[accent][dark ? 'onDark' : 'onLight']} weight="bold" /> : null}
       </View>
-      <Text className="text-[11px] text-muted">{ACCENTS[accent].label}</Text>
+      <Text className="text-caption2 text-muted">{ACCENTS[accent].label}</Text>
     </Pressable>
   );
 }

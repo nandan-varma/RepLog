@@ -1,4 +1,4 @@
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -7,6 +7,7 @@ import { Bars, TrendChart } from '@/components/charts';
 import { Glyph } from '@/components/glyph';
 import { Heatmap } from '@/components/heatmap';
 import { MuscleMap } from '@/components/muscle-map';
+import { TopFade } from '@/components/top-bar';
 import { Empty, Screen, Section, Stat, Tap } from '@/components/ui';
 import { useLive } from '@/db/live';
 import { listWorkouts } from '@/db/queries';
@@ -38,15 +39,12 @@ export default function ProgressScreen() {
   const muscleIntensity = Object.fromEntries(stats.muscles.map((m) => [m.muscle, Math.max(1, Math.ceil((m.sets / topSets) * 3))]));
 
   return (
-    <Screen>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="clock.arrow.circlepath" accessibilityLabel="All workouts" onPress={() => router.push('/history')} />
-      </Stack.Toolbar>
-
+    <>
+    <Screen contentContainerClassName="pt-1">
       <Animated.View entering={enter} className="flex-row gap-3">
-        <Tile glyph="calendar" label="This week" value={String(stats.thisWeek)} />
-        <Tile glyph="flame" label="Week streak" value={String(stats.streakWeeks)} />
         <Tile glyph="dumbbell" label="Workouts" value={String(stats.totalWorkouts)} />
+        <Tile glyph="clock" label="Hours" value={formatNumber(Math.round(stats.totalHours * 10) / 10)} />
+        <Tile glyph="chart" label={`Volume ${unit}`} value={formatCompact(toDisplay(stats.totalVolume, unit))} />
       </Animated.View>
 
       <Section title="Consistency">
@@ -58,7 +56,7 @@ export default function ProgressScreen() {
       <Section title={`Weekly volume · ${unit}`}>
         <View className="rounded-3xl bg-surface p-4">
           <Bars data={stats.weeklyVolume.map((w) => ({ label: w.label, value: toDisplay(w.volume, unit) }))} />
-          <Text className="pt-2 text-sm text-muted">
+          <Text className="pt-2 text-subhead text-muted">
             This week {formatCompact(toDisplay(stats.weeklyVolume.at(-1)!.volume, unit))} {unit}
           </Text>
         </View>
@@ -70,7 +68,7 @@ export default function ProgressScreen() {
             <MuscleMap muscles={muscleIntensity} height={200} />
             <View className="flex-row flex-wrap gap-x-4 gap-y-1">
               {stats.muscles.slice(0, 6).map((m) => (
-                <Text key={m.muscle} className="text-sm text-foreground">
+                <Text key={m.muscle} className="text-subhead text-foreground">
                   <Text className="font-semibold">{capitalize(m.muscle)}</Text>
                   <Text className="text-muted"> {m.sets} sets</Text>
                 </Text>
@@ -86,10 +84,10 @@ export default function ProgressScreen() {
             {weights?.length ? (
               <View className="gap-3">
                 <View className="flex-row items-baseline gap-2">
-                  <Text className="text-3xl font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
+                  <Text className="text-title1 font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
                     {formatNumber(toDisplay(weights[0].kg, unit))}
                   </Text>
-                  <Text className="text-base text-muted">
+                  <Text className="text-body text-muted">
                     {unit} · {formatDay(weights[0].date)}
                   </Text>
                 </View>
@@ -100,7 +98,7 @@ export default function ProgressScreen() {
             ) : (
               <Tap onPress={() => router.push('/weigh')} className="flex-row items-center gap-3">
                 <Glyph name="scale" tone="accent" />
-                <Text className="text-base text-foreground">Log your first weigh-in</Text>
+                <Text className="text-body text-foreground">Log your first weigh-in</Text>
               </Tap>
             )}
           </View>
@@ -115,10 +113,12 @@ export default function ProgressScreen() {
         </View>
       </Section>
     </Screen>
+    <TopFade />
+    </>
   );
 }
 
-function Tile({ glyph, label, value }: { glyph: 'calendar' | 'flame' | 'dumbbell'; label: string; value: string }) {
+function Tile({ glyph, label, value }: { glyph: 'clock' | 'chart' | 'dumbbell'; label: string; value: string }) {
   return (
     <View className="flex-1 rounded-3xl bg-surface p-4">
       <Stat glyph={glyph} label={label} value={value} />

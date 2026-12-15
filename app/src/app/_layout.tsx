@@ -6,6 +6,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { HeroUINativeProvider, useThemeColor } from 'heroui-native';
 import { useEffect, useLayoutEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { Uniwind, useUniwind } from 'uniwind';
 
 import { db } from '@/db';
@@ -24,11 +25,13 @@ export default function RootLayout() {
   if (!migration.success) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <HeroUINativeProvider config={{ toast: { defaultProps: { placement: 'top' } } }}>
-        <CatalogProvider>
-          <App />
-        </CatalogProvider>
-      </HeroUINativeProvider>
+      <KeyboardProvider>
+        <HeroUINativeProvider config={{ toast: { defaultProps: { placement: 'top' } } }}>
+          <CatalogProvider>
+            <App />
+          </CatalogProvider>
+        </HeroUINativeProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
@@ -89,12 +92,20 @@ function Navigation({ onboarded }: { onboarded: boolean }) {
             name="weigh"
             options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, headerShown: false }}
           />
-          <Stack.Screen name="exercise/[id]" options={{ title: '' }} />
+          <Stack.Screen
+            name="exercise/[id]"
+            // Opened from a live workout it stacks as a sheet over the workout; elsewhere it's a normal push.
+            options={({ route }) => ({ title: '', presentation: (route.params as { overModal?: string })?.overModal ? 'modal' : 'card' })}
+          />
           <Stack.Screen name="exercise/edit" options={{ presentation: 'modal', title: 'Exercise', headerTransparent: false }} />
           <Stack.Screen name="routine/[id]" options={{ title: '' }} />
-          <Stack.Screen name="programs" options={{ title: 'Programs', headerLargeTitle: true }} />
-          <Stack.Screen name="history" options={{ title: 'History', headerLargeTitle: true }} />
-          <Stack.Screen name="settings" options={{ title: 'Settings', headerLargeTitle: true }} />
+          <Stack.Screen name="programs" options={{ title: 'Programs' }} />
+          <Stack.Screen name="history" options={{ title: 'History' }} />
+          <Stack.Screen
+            name="chats"
+            options={{ presentation: 'formSheet', sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, title: 'Chats', headerTransparent: false }}
+          />
+          <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>

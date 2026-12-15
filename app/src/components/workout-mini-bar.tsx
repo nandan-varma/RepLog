@@ -7,6 +7,7 @@ import { useNow } from '@/hooks/use-now';
 import { formatClock } from '@/lib/format';
 
 import { Glyph } from './glyph';
+import { Ticker } from './ticker';
 
 /** Floats above the tab bar while a workout runs. */
 export function WorkoutMiniBar({ workout }: { workout: Workout }) {
@@ -26,22 +27,24 @@ export function WorkoutMiniBar({ workout }: { workout: Workout }) {
     >
       <Glyph name={resting ? 'timer' : 'dumbbell'} size={18} tone="accent" />
       {placement === 'inline' ? (
-        <Text className="font-semibold text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
-          {time}
-        </Text>
+        // Collapsed beside the minimized tab bar: still say what's running, not just a clock.
+        <>
+          <Text className="min-w-0 flex-1 text-subhead font-semibold text-foreground" numberOfLines={1}>
+            {workout.name}
+          </Text>
+          <Ticker value={time} className="text-subhead font-semibold text-accent" />
+        </>
       ) : (
         <>
           <View className="min-w-0 flex-1">
             <Text className="font-semibold text-foreground" numberOfLines={1}>
               {workout.name}
             </Text>
-            <Text className="text-xs text-muted" numberOfLines={1}>
+            <Text className="text-footnote text-muted" numberOfLines={1}>
               {done}/{total} sets{resting ? ' · resting' : ''}
             </Text>
           </View>
-          <Text className="text-lg font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
-            {time}
-          </Text>
+          <Ticker value={time} className="text-body font-bold text-foreground" />
         </>
       )}
     </Pressable>

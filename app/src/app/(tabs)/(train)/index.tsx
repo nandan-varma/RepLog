@@ -1,20 +1,30 @@
-import { router, Stack } from 'expo-router';
-import { Text, View } from 'react-native';
+import { Link, router } from 'expo-router';
+import { Alert, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { begin, RoutineCard } from '@/components/cards';
-import { Glyph } from '@/components/glyph';
+import { begin } from '@/components/cards';
+import { Glyph, type GlyphName } from '@/components/glyph';
+import { MuscleMap } from '@/components/muscle-map';
+import { Ring } from '@/components/ring';
+import { Ticker } from '@/components/ticker';
+import { IconButton, TopBar, TopFade } from '@/components/top-bar';
 import { Empty, Section, Tap } from '@/components/ui';
-import { startRoutine, startWorkout } from '@/db/actions';
+import { deleteRoutine, duplicateRoutine, startRoutine, startWorkout } from '@/db/actions';
 import { useLive } from '@/db/live';
-import { getActiveWorkout, getLastRoutineId, listRoutines, listWorkouts, type Routine, type Workout, type WorkoutSummary } from '@/db/queries';
+import { getActiveWorkout, getLastRoutineId, listRoutines, type Routine, type Workout } from '@/db/queries';
 import { useNow } from '@/hooks/use-now';
 import { useCatalog } from '@/lib/catalog';
-import { formatClock, greeting, startOfDay } from '@/lib/format';
-import { enter, layout } from '@/lib/motion';
+import { capitalize, formatAgo, formatClock, formatDuration } from '@/lib/format';
+import { getBodyWeights } from '@/lib/health';
+import { enter, enterAt, layout } from '@/lib/motion';
 import { useSettings } from '@/lib/settings';
+import { getToday, type Today } from '@/lib/today';
+import { formatNumber, toDisplay } from '@/lib/units';
 
-const DAY = 86_400_000;
+/** SF Pro Rounded on iOS; Android keeps its system face. */
+const ROUNDED = process.env.EXPO_OS === 'ios' ? 'ui-rounded' : undefined;
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
+const monthDay = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric' });
 
 /** The routine after the one you did last in the same program, cycling; else your first routine. */
 function nextRoutine(routines: Routine[], lastRoutineId: number | null) {
@@ -24,48 +34,48 @@ function nextRoutine(routines: Routine[], lastRoutineId: number | null) {
   return group[(group.indexOf(last) + 1) % group.length] ?? routines[0];
 }
 
-export default function TrainScreen() {
-  const settings = useSettings();
+const estimateMinutes = (routine: Routine, restSeconds: number) =>
+  Math.max(10, Math.round((routine.exercises.reduce((n, e) => n + e.sets, 0) * (restSeconds + 45)) / 60 / 5) * 5);
+
+export default function TodayScreen() {
+  const catalog = useCatalog();
   const active = useLive(getActiveWorkout, []);
   const routines = useLive(listRoutines, []);
-  const recent = useLive(() => listWorkouts(60), []);
   const lastRoutineId = useLive(getLastRoutineId, []);
+  // Re-run hourly too, so the week rolls over at midnight and recovery ages without a database write.
+  const hour = Math.floor(useNow(60_000) / 3_600_000);
+  const today = useLive(() => getToday(catalog.get, Date.now()), [catalog, hour]);
 
-  if (!routines || !recent || active === undefined) return null;
-
-  const folders = new Map<string, Routine[]>();
-  for (const r of routines) folders.set(r.folder ?? 'My routines', [...(folders.get(r.folder ?? 'My routines') ?? []), r]);
+  if (!routines || !today || active === undefined) return null;
   const next = routines.length ? nextRoutine(routines, lastRoutineId ?? null) : undefined;
 
   return (
     <>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="gearshape" accessibilityLabel="Settings" onPress={() => router.push('/settings')} />
-      </Stack.Toolbar>
-      <Animated.ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        showsVerticalScrollIndicator={false}
-        contentContainerClassName="gap-7 px-4 pb-36 pt-1"
-      >
-        <Animated.View entering={enter} className="gap-3">
-          <Text className="px-1 text-lg font-medium text-muted" numberOfLines={1}>
-            {greeting(settings.name)}
+      <Animated.ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator={false} contentContainerClassName="gap-6 px-4 pb-6 pt-1">
+        <TopBar actions={<IconButton glyph="settings" label="Settings" href="/settings" />}>
+          <Text numberOfLines={1}>
+            <Text className="text-title1 font-bold text-accent" style={{ fontFamily: ROUNDED }}>
+              {weekday.format(new Date())}
+            </Text>
+            <Text className="text-body font-semibold text-muted" style={{ fontFamily: ROUNDED }}>
+              {'  '}
+              {monthDay.format(new Date())}
+            </Text>
           </Text>
-          <WeekStrip workouts={recent} />
-        </Animated.View>
+        </TopBar>
 
-        {active ? <ActiveCard workout={active} /> : next ? <UpNext routine={next} /> : null}
+        {active ? <ActiveCard workout={active} /> : next ? <UpNext routine={next} lastDone={today.lastDone.get(next.id)} /> : null}
+
+        <Widgets today={today} />
 
         {routines.length ? (
-          [...folders].map(([folder, list]) => (
-            <Section key={folder} title={folder}>
-              <View className="-m-1.5 flex-row flex-wrap">
-                {list.map((r, i) => (
-                  <RoutineCard key={r.id} routine={r} index={i} />
-                ))}
-              </View>
-            </Section>
-          ))
+          <Section title="Routines" action={{ label: 'Programs', onPress: () => router.push('/programs') }}>
+            <View className="overflow-hidden rounded-3xl bg-surface">
+              {routines.map((r, i) => (
+                <RoutineRow key={r.id} routine={r} index={i} first={i === 0} lastDone={today.lastDone.get(r.id)} canStart={!active} />
+              ))}
+            </View>
+          </Section>
         ) : (
           <Empty glyph="book" title="No routines yet" body="Add a proven program or build your own.">
             <View className="flex-row gap-2 pt-2">
@@ -76,60 +86,60 @@ export default function TrainScreen() {
         )}
 
         <View className="flex-row gap-2">
-          <Pill glyph="add" label="New routine" onPress={() => router.push({ pathname: '/routine/[id]', params: { id: 'new' } })} />
-          <Pill glyph="book" label="Programs" onPress={() => router.push('/programs')} />
           {!active ? <Pill glyph="bolt" label="Empty workout" onPress={() => begin(() => startWorkout('Workout'))} /> : null}
+          {routines.length ? <Pill glyph="add" label="New routine" onPress={() => router.push({ pathname: '/routine/[id]', params: { id: 'new' } })} /> : null}
         </View>
       </Animated.ScrollView>
+      <TopFade />
     </>
   );
 }
 
 function Pill({ glyph, label, onPress }: { glyph: 'add' | 'book' | 'bolt'; label: string; onPress: () => void }) {
   return (
-    <Tap onPress={onPress} className="h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-full bg-surface px-3">
+    <Tap onPress={onPress} label={label} className="h-12 flex-1 flex-row items-center justify-center gap-1.5 rounded-full bg-surface px-3">
       <Glyph name={glyph} size={14} tone="accent" weight="semibold" />
-      <Text className="text-sm font-semibold text-foreground" numberOfLines={1}>
+      <Text className="text-subhead font-semibold text-foreground" numberOfLines={1}>
         {label}
       </Text>
     </Tap>
   );
 }
 
-function WeekStrip({ workouts }: { workouts: WorkoutSummary[] }) {
-  const today = startOfDay(new Date());
-  const monday = new Date(today.getTime() - ((today.getDay() + 6) % 7) * DAY);
-  const trained = new Set(workouts.map((w) => startOfDay(w.startedAt).getTime()));
-  const weeks = new Set(workouts.map((w) => startOfDay(new Date(w.startedAt.getTime() - ((w.startedAt.getDay() + 6) % 7) * DAY)).getTime()));
-  let streak = 0;
-  for (let t = weeks.has(monday.getTime()) ? monday.getTime() : monday.getTime() - 7 * DAY; weeks.has(t); t -= 7 * DAY) streak++;
+// ─── Building blocks ─────────────────────────────────────────────────────────
 
+/** Every Today card: one radius, one padding, so content edges line up down the page. */
+function Card({ children, onPress, className, label }: { children: React.ReactNode; onPress?: () => void; className?: string; label?: string }) {
   return (
-    <View className="flex-row items-center gap-3 rounded-3xl bg-surface p-3">
-      <View className="flex-1 flex-row justify-between">
-        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, i) => {
-          const t = monday.getTime() + i * DAY;
-          const done = trained.has(t);
-          const isToday = t === today.getTime();
-          return (
-            <View key={i} className="items-center gap-1">
-              <Text className={`text-[11px] font-semibold ${isToday ? 'text-accent' : 'text-muted'}`}>{label}</Text>
-              <View className={`h-8 w-8 items-center justify-center rounded-full ${done ? 'bg-accent' : isToday ? 'border-2 border-accent' : 'bg-default'}`}>
-                {done ? <Glyph name="check" size={13} tone="accent-foreground" weight="bold" /> : null}
-              </View>
-            </View>
-          );
-        })}
-      </View>
-      <View className="w-px self-stretch bg-border" />
-      <View className="w-14 items-center">
-        <Glyph name="flame" size={22} tone={streak ? 'accent' : 'muted'} />
-        <Text className="text-lg font-bold text-foreground">{streak}</Text>
-        <Text className="text-[10px] font-semibold uppercase text-muted">{streak === 1 ? 'week' : 'weeks'}</Text>
-      </View>
+    <Tap onPress={onPress} disabled={!onPress} label={label} className={`rounded-3xl bg-surface p-4 ${className ?? ''}`}>
+      {children}
+    </Tap>
+  );
+}
+
+/** A card's small label: glyph and words in the accent, quiet enough to let the number lead. */
+function Caption({ children, glyph }: { children: string; glyph: GlyphName }) {
+  return (
+    <View className="flex-row items-center gap-1.5">
+      <Glyph name={glyph} size={12} tone="accent" weight="semibold" />
+      <Text className="text-caption2 font-semibold uppercase tracking-wide text-accent" numberOfLines={1}>
+        {children}
+      </Text>
     </View>
   );
 }
+
+/** A big number with its unit on the same baseline. */
+function Value({ value, unit, tone = 'text-foreground' }: { value: string; unit?: string; tone?: string }) {
+  return (
+    <Text numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
+      <Text className={`text-title2 font-bold ${tone}`}>{value}</Text>
+      {unit ? <Text className="text-subhead font-semibold text-muted"> {unit}</Text> : null}
+    </Text>
+  );
+}
+
+// ─── Hero ────────────────────────────────────────────────────────────────────
 
 function ActiveCard({ workout }: { workout: Workout }) {
   const now = useNow();
@@ -137,65 +147,207 @@ function ActiveCard({ workout }: { workout: Workout }) {
   const done = all.filter((s) => s.done).length;
   return (
     <Animated.View entering={enter} layout={layout}>
-      <Tap onPress={() => router.push('/workout/active')} className="gap-4 rounded-[28px] bg-accent p-5">
-        <View className="flex-row items-center justify-between">
-          <Text className="text-xs font-bold uppercase tracking-widest text-accent-foreground/80">In progress</Text>
-          <Text className="text-xs font-semibold text-accent-foreground/80">
+      <Tap onPress={() => router.push('/workout/active')} className="gap-3 rounded-3xl border border-accent/50 bg-surface p-4">
+        <View className="flex-row items-center justify-between gap-3">
+          <View className="min-w-0 flex-1 gap-1">
+            <Caption glyph="bolt">In progress</Caption>
+            <Text className="text-title3 font-bold text-foreground" numberOfLines={1}>
+              {workout.name}
+            </Text>
+          </View>
+          <Ticker value={formatClock((now - workout.startedAt.getTime()) / 1000)} className="text-title1 font-bold text-accent" />
+        </View>
+        <View className="flex-row items-center gap-3">
+          <View className="h-1.5 flex-1 overflow-hidden rounded-full bg-default">
+            <View className="h-full rounded-full bg-accent" style={{ width: `${all.length ? (done / all.length) * 100 : 0}%` }} />
+          </View>
+          <Text className="text-footnote font-semibold text-muted" style={{ fontVariant: ['tabular-nums'] }}>
             {done}/{all.length} sets
           </Text>
         </View>
-        <View>
-          <Text className="text-2xl font-bold text-accent-foreground" numberOfLines={1}>
-            {workout.name}
-          </Text>
-          <Text className="text-5xl font-bold text-accent-foreground" style={{ fontVariant: ['tabular-nums'] }}>
-            {formatClock((now - workout.startedAt.getTime()) / 1000)}
-          </Text>
-        </View>
-        <View className="h-1.5 overflow-hidden rounded-full bg-accent-foreground/25">
-          <View className="h-full rounded-full bg-accent-foreground" style={{ width: `${all.length ? (done / all.length) * 100 : 0}%` }} />
-        </View>
-        <View className="h-12 flex-row items-center justify-center gap-2 rounded-full bg-accent-foreground">
-          <Glyph name="play" size={14} tone="accent" />
-          <Text className="text-base font-bold text-accent">Resume</Text>
+        <View className="h-11 flex-row items-center justify-center gap-2 rounded-full bg-accent">
+          <Glyph name="play" size={13} tone="accent-foreground" />
+          <Text className="text-body font-semibold text-accent-foreground">Resume</Text>
         </View>
       </Tap>
     </Animated.View>
   );
 }
 
-function UpNext({ routine }: { routine: Routine }) {
+function UpNext({ routine, lastDone }: { routine: Routine; lastDone?: Date }) {
   const { get } = useCatalog();
   const { restSeconds } = useSettings();
   const sets = routine.exercises.reduce((n, e) => n + e.sets, 0);
-  const minutes = Math.max(10, Math.round((sets * (restSeconds + 45)) / 60 / 5) * 5);
   return (
     <Animated.View entering={enter} layout={layout}>
-      <View className="gap-4 rounded-[28px] bg-accent p-5">
-        <View className="flex-row items-center justify-between">
-          <Text className="text-xs font-bold uppercase tracking-widest text-accent-foreground/80">Up next</Text>
-          {routine.folder ? (
-            <Text className="max-w-[60%] text-xs font-semibold text-accent-foreground/80" numberOfLines={1}>
-              {routine.folder}
+      <View className="gap-3 rounded-3xl border border-accent/50 bg-surface p-4">
+        <View className="flex-row items-center justify-between gap-3">
+          <View className="min-w-0 flex-1 gap-1">
+            <Caption glyph="play">{routine.folder ? `Up next · ${routine.folder}` : 'Up next'}</Caption>
+            <Text className="text-title3 font-bold text-foreground" numberOfLines={1}>
+              {routine.name}
             </Text>
-          ) : null}
+          </View>
+          <Value value={`~${estimateMinutes(routine, restSeconds)}`} unit="min" tone="text-accent" />
         </View>
-        <View className="gap-1">
-          <Text className="text-3xl font-bold text-accent-foreground" numberOfLines={2}>
-            {routine.name}
-          </Text>
-          <Text className="text-sm font-medium text-accent-foreground/80">
-            {routine.exercises.length} exercises · {sets} sets · ~{minutes} min
-          </Text>
-        </View>
-        <Text className="text-[15px] leading-6 text-accent-foreground/90" numberOfLines={3}>
-          {routine.exercises.map((e) => get(e.exerciseId).name).join('  ·  ')}
+        <Text className="text-subhead text-foreground/80" numberOfLines={2}>
+          {routine.exercises.map((e) => get(e.exerciseId).name).join(' · ')}
         </Text>
-        <Tap onPress={() => begin(() => startRoutine(routine.id))} className="h-12 flex-row items-center justify-center gap-2 rounded-full bg-accent-foreground">
-          <Glyph name="play" size={14} tone="accent" />
-          <Text className="text-base font-bold text-accent">Start workout</Text>
+        <Text className="text-footnote text-muted">
+          {routine.exercises.length} exercises · {sets} sets{lastDone ? ` · last done ${formatAgo(lastDone)}` : ''}
+        </Text>
+        <Tap onPress={() => begin(() => startRoutine(routine.id))} className="h-11 flex-row items-center justify-center gap-2 rounded-full bg-accent">
+          <Glyph name="play" size={13} tone="accent-foreground" />
+          <Text className="text-body font-semibold text-accent-foreground">Start workout</Text>
         </Tap>
       </View>
+    </Animated.View>
+  );
+}
+
+// ─── Widgets ─────────────────────────────────────────────────────────────────
+
+/** Latest Health weigh-in and the change over about four weeks. */
+async function latestWeight() {
+  const weights = await getBodyWeights(60);
+  const monthAgo = weights.find((w) => w.date.getTime() <= Date.now() - 28 * 86_400_000);
+  return { latest: weights[0], change: weights[0] && monthAgo ? weights[0].kg - monthAgo.kg : null };
+}
+
+function Widgets({ today }: { today: Today }) {
+  const { weeklyGoal, unit, health } = useSettings();
+  const weight = useLive(() => (health ? latestWeight() : Promise.resolve(null)), [health]);
+  const todayIndex = (new Date().getDay() + 6) % 7;
+  const latest = weight?.latest;
+  const change = weight?.change ?? null;
+  const volumeChange = today.volumeLastWeek ? (today.volumeThisWeek - today.volumeLastWeek) / today.volumeLastWeek : null;
+
+  return (
+    <Animated.View entering={enterAt(1)} className="gap-3">
+      <View className="flex-row gap-3">
+        <Card className="flex-[1.7] gap-3" onPress={() => router.push('/history')} label="This week">
+          <Caption glyph="calendar">This week</Caption>
+          <View className="flex-row items-center gap-3">
+            <Ring progress={today.workoutsThisWeek / weeklyGoal} size={48} stroke={6}>
+              <Text className="text-footnote font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
+                {today.workoutsThisWeek}/{weeklyGoal}
+              </Text>
+            </Ring>
+            <View className="min-w-0 flex-1 flex-row justify-between">
+              {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+                <View key={i} className="items-center gap-1">
+                  <View className={`h-2 w-2 rounded-full ${today.week[i] ? 'bg-accent' : i === todayIndex ? 'border border-accent' : 'bg-default'}`} />
+                  <Text className={`text-caption2 font-semibold ${i === todayIndex ? 'text-accent' : 'text-muted'}`}>{d}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        </Card>
+        <Card className="flex-1 gap-3" onPress={() => router.navigate('/progress')} label="Streak">
+          <Caption glyph="flame">Streak</Caption>
+          {today.streakWeeks ? (
+            <Value value={String(today.streakWeeks)} unit={today.streakWeeks === 1 ? 'week' : 'weeks'} tone="text-accent" />
+          ) : (
+            <Text className="text-footnote text-muted">Train this week to start one.</Text>
+          )}
+        </Card>
+      </View>
+
+      {today.recovering.length || today.ready.length ? (
+        <Card className="flex-row items-center gap-4">
+          <MuscleMap muscles={Object.fromEntries(today.recovering.map((m) => [m.muscle, m.hours < 24 ? 3 : 2]))} height={72} />
+          <View className="min-w-0 flex-1 gap-1.5">
+            <Caption glyph="heart">Recovery</Caption>
+            {today.recovering.length ? (
+              <Text className="text-subhead text-muted" numberOfLines={2}>
+                <Text className="font-semibold text-foreground">Recovering </Text>
+                {today.recovering.map((m) => capitalize(m.muscle)).join(', ')}
+              </Text>
+            ) : null}
+            <Text className="text-subhead text-muted" numberOfLines={2}>
+              <Text className="font-semibold text-success">Ready </Text>
+              {today.ready.length ? today.ready.slice(0, 4).map(capitalize).join(', ') : 'Everything else'}
+            </Text>
+          </View>
+        </Card>
+      ) : null}
+
+      <View className="flex-row gap-3">
+        {health ? (
+          <Card className="flex-1 gap-1.5" onPress={() => router.push('/weigh')} label="Body weight">
+            <Caption glyph="scale">Body weight</Caption>
+            {latest ? (
+              <>
+                <Value value={formatNumber(toDisplay(latest.kg, unit))} unit={unit} />
+                <Text className="text-footnote text-muted" numberOfLines={1}>
+                  {change != null ? `${change > 0 ? '+' : change < 0 ? '−' : '±'}${formatNumber(Math.abs(toDisplay(change, unit)))} ${unit} in 4 weeks` : formatAgo(latest.date)}
+                </Text>
+              </>
+            ) : (
+              <Text className="text-subhead font-semibold text-accent">Log weight</Text>
+            )}
+          </Card>
+        ) : null}
+        <Card className="flex-1 gap-1.5" onPress={today.last ? () => router.push({ pathname: '/workout/[id]', params: { id: today.last!.id } }) : undefined} label="Last workout">
+          <Caption glyph="dumbbell">Last workout</Caption>
+          {today.last ? (
+            <>
+              <Text className="text-body font-semibold text-foreground" numberOfLines={1}>
+                {today.last.name}
+              </Text>
+              <Text className="text-footnote text-muted" numberOfLines={1}>
+                {capitalize(formatAgo(today.last.startedAt))} · {formatDuration(today.last.endedAt!.getTime() - today.last.startedAt.getTime())}
+                {volumeChange != null ? ` · ${volumeChange >= 0 ? '+' : ''}${Math.round(volumeChange * 100)}% vol` : ''}
+              </Text>
+            </>
+          ) : (
+            <Text className="text-footnote text-muted">Your first workout shows up here.</Text>
+          )}
+        </Card>
+      </View>
+    </Animated.View>
+  );
+}
+// ─── Routines ────────────────────────────────────────────────────────────────
+
+function RoutineRow({ routine, index, first, lastDone, canStart }: { routine: Routine; index: number; first: boolean; lastDone?: Date; canStart: boolean }) {
+  const sets = routine.exercises.reduce((n, e) => n + e.sets, 0);
+  const confirmDelete = () =>
+    Alert.alert(`Delete “${routine.name}”?`, 'Workouts you logged with it stay in your history.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => deleteRoutine(routine.id) },
+    ]);
+  return (
+    <Animated.View entering={enterAt(index)} layout={layout}>
+      {first ? null : <View className="ml-16 h-px bg-border" />}
+      <Link href={{ pathname: '/routine/[id]', params: { id: routine.id } }} asChild>
+        <Link.Trigger withAppleZoom>
+          <Tap className="flex-row items-center gap-3 py-3 pl-3 pr-4">
+            <Tap
+              label={`Start ${routine.name}`}
+              disabled={!canStart}
+              onPress={() => begin(() => startRoutine(routine.id))}
+              className={`h-11 w-11 items-center justify-center rounded-full bg-accent/12 ${canStart ? '' : 'opacity-40'}`}
+            >
+              <Glyph name="play" size={14} tone="accent" />
+            </Tap>
+            <View className="min-w-0 flex-1">
+              <Text className="text-body font-semibold text-foreground" numberOfLines={1}>
+                {routine.name}
+              </Text>
+              <Text className="text-footnote text-muted" numberOfLines={1}>
+                {routine.exercises.length} exercises · {sets} sets{lastDone ? ` · ${formatAgo(lastDone)}` : ''}
+              </Text>
+            </View>
+            <Glyph name="chevronRight" size={13} tone="muted" />
+          </Tap>
+        </Link.Trigger>
+        <Link.Menu>
+          <Link.MenuAction title="Start workout" icon="play.fill" disabled={!canStart} onPress={() => begin(() => startRoutine(routine.id))} />
+          <Link.MenuAction title="Duplicate" icon="plus.square.on.square" onPress={() => duplicateRoutine(routine.id)} />
+          <Link.MenuAction title="Delete" icon="trash" destructive onPress={confirmDelete} />
+        </Link.Menu>
+      </Link>
     </Animated.View>
   );
 }

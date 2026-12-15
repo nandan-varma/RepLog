@@ -1,7 +1,7 @@
 import { Button, useThemeColor } from 'heroui-native';
 import { useEffect } from 'react';
 import { Text, View } from 'react-native';
-import Animated, { Easing, FadeInDown, FadeOutDown, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, FadeOutDown, ReduceMotion, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 
 import { adjustRest, setRest } from '@/db/actions';
@@ -9,6 +9,8 @@ import { useNow } from '@/hooks/use-now';
 import { formatClock } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { SPRING } from '@/lib/motion';
+
+import { Ticker } from './ticker';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const R = 18;
@@ -25,7 +27,8 @@ export function RestBar({ workoutId, endsAt, total }: { workoutId: number; endsA
   useEffect(() => {
     const left = endsAt.getTime() - Date.now();
     progress.set(Math.min(1, Math.max(0, left / (total * 1000))));
-    progress.set(withTiming(0, { duration: Math.max(0, left), easing: Easing.linear }));
+    // The ring is a clock, not decoration: it must drain even with Reduce Motion on.
+    progress.set(withTiming(0, { duration: Math.max(0, left), easing: Easing.linear, reduceMotion: ReduceMotion.Never }));
   }, [endsAt, total, progress]);
 
   useEffect(() => {
@@ -51,10 +54,8 @@ export function RestBar({ workoutId, endsAt, total }: { workoutId: number; endsA
           <AnimatedCircle cx={22} cy={22} r={R} stroke={accent} strokeWidth={4} fill="none" strokeLinecap="round" strokeDasharray={C} animatedProps={ring} />
         </Svg>
         <View className="min-w-0 flex-1">
-          <Text className="text-[11px] font-semibold uppercase tracking-wide text-muted">Rest</Text>
-          <Text className="text-2xl font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
-            {formatClock(Math.ceil(remainingMs / 1000))}
-          </Text>
+          <Text className="text-caption2 font-semibold uppercase tracking-wide text-muted">Rest</Text>
+          <Ticker value={formatClock(Math.ceil(remainingMs / 1000))} className="text-title2 font-bold text-foreground" />
         </View>
         <Button size="sm" variant="secondary" accessibilityLabel="15 seconds less" onPress={() => { haptic.tap(); adjustRest(workoutId, -15); }}>
           <Button.Label>−15</Button.Label>

@@ -27,6 +27,7 @@ export const listWorkouts = (limit = 1000) =>
     .select({
       id: workouts.id,
       name: workouts.name,
+      routineId: workouts.routineId,
       startedAt: workouts.startedAt,
       endedAt: workouts.endedAt,
       sets: sql<number>`count(${sets.id})`,
@@ -141,6 +142,16 @@ export async function getRecentExerciseIds(limit = 8) {
     .orderBy(sql`2 desc`)
     .limit(limit);
   return rows.map((r) => r.exerciseId);
+}
+
+/** Routine id → when it was last finished, across all history. */
+export async function getRoutineLastDone() {
+  const rows = await db
+    .select({ id: workouts.routineId, last: sql<number>`max(${workouts.startedAt})` })
+    .from(workouts)
+    .where(and(isNotNull(workouts.endedAt), isNotNull(workouts.routineId)))
+    .groupBy(workouts.routineId);
+  return new Map(rows.map((r) => [r.id!, new Date(r.last)]));
 }
 
 /** The routine behind the most recent finished workout, to suggest what's next. */

@@ -94,10 +94,12 @@ export async function addExercises(workoutId: number, plan: PlanItem[]) {
   }
 }
 
-export const updateWorkout = (
+export const updateWorkout = async (
   id: number,
   patch: Partial<{ name: string; notes: string; startedAt: Date; endedAt: Date }>,
-) => db.update(workouts).set(patch).where(eq(workouts.id, id));
+) => {
+  await db.update(workouts).set(patch).where(eq(workouts.id, id));
+};
 
 /** Drops unchecked sets and empty exercises, closes the workout and saves it to Apple Health. */
 export async function finishWorkout(id: number): Promise<boolean> {
@@ -129,7 +131,9 @@ export async function discardWorkout(id: number) {
   await db.delete(workouts).where(eq(workouts.id, id));
 }
 
-export const deleteWorkout = (id: number) => db.delete(workouts).where(eq(workouts.id, id));
+export const deleteWorkout = async (id: number) => {
+  await db.delete(workouts).where(eq(workouts.id, id));
+};
 
 // ─── Rest timer ──────────────────────────────────────────────────────────────
 
@@ -168,13 +172,17 @@ export async function adjustRest(workoutId: number, delta: number) {
 
 // ─── Exercises in a workout ─────────────────────────────────────────────────
 
-export const removeExercise = (id: number) => db.delete(workoutExercises).where(eq(workoutExercises.id, id));
+export const removeExercise = async (id: number) => {
+  await db.delete(workoutExercises).where(eq(workoutExercises.id, id));
+};
 
-export const replaceExercise = (id: number, exerciseId: string) =>
-  db.update(workoutExercises).set({ exerciseId }).where(eq(workoutExercises.id, id));
+export const replaceExercise = async (id: number, exerciseId: string) => {
+  await db.update(workoutExercises).set({ exerciseId }).where(eq(workoutExercises.id, id));
+};
 
-export const updateExercise = (id: number, patch: Partial<{ notes: string; restSeconds: number | null }>) =>
-  db.update(workoutExercises).set(patch).where(eq(workoutExercises.id, id));
+export const updateExercise = async (id: number, patch: Partial<{ notes: string; restSeconds: number | null }>) => {
+  await db.update(workoutExercises).set(patch).where(eq(workoutExercises.id, id));
+};
 
 export async function reorderExercises(orderedIds: number[]) {
   for (const [position, id] of orderedIds.entries()) {
@@ -221,10 +229,12 @@ export async function addSet(workoutExerciseId: number) {
   });
 }
 
-export const updateSet = (
+export const updateSet = async (
   id: number,
   patch: Partial<{ weight: number | null; reps: number | null; rpe: number | null; kind: SetKind }>,
-) => db.update(sets).set(patch).where(eq(sets.id, id));
+) => {
+  await db.update(sets).set(patch).where(eq(sets.id, id));
+};
 
 /** Deletes a set and returns it so the caller can offer undo. */
 export async function removeSet(id: number) {
@@ -232,7 +242,9 @@ export async function removeSet(id: number) {
   return row;
 }
 
-export const restoreSet = (row: typeof sets.$inferSelect) => db.insert(sets).values(row);
+export const restoreSet = async (row: typeof sets.$inferSelect) => {
+  await db.insert(sets).values(row);
+};
 
 /** Inserts a warm-up ramp before the first working set. */
 export async function addWarmups(workoutExerciseId: number) {
@@ -351,7 +363,9 @@ export async function updateRoutine(id: number, patch: Partial<RoutineInput>) {
   if (exercises) await writeItems(id, exercises);
 }
 
-export const deleteRoutine = (id: number) => db.delete(routines).where(eq(routines.id, id));
+export const deleteRoutine = async (id: number) => {
+  await db.delete(routines).where(eq(routines.id, id));
+};
 
 export async function duplicateRoutine(id: number) {
   const routine = await getRoutine(id);
@@ -397,18 +411,19 @@ export async function addRoutineExercises(routineId: number, exerciseIds: string
   );
 }
 
-export const updateRoutineExercise = (id: number, patch: Partial<{ sets: number; reps: number | null; restSeconds: number | null; exerciseId: string }>) =>
-  db.update(routineExercises).set(patch).where(eq(routineExercises.id, id));
+export const updateRoutineExercise = async (id: number, patch: Partial<{ sets: number; reps: number | null; restSeconds: number | null; exerciseId: string }>) => {
+  await db.update(routineExercises).set(patch).where(eq(routineExercises.id, id));
+};
 
-export const removeRoutineExercise = (id: number) => db.delete(routineExercises).where(eq(routineExercises.id, id));
+export const removeRoutineExercise = async (id: number) => {
+  await db.delete(routineExercises).where(eq(routineExercises.id, id));
+};
 
 export async function reorderRoutineExercises(orderedIds: number[]) {
   for (const [position, id] of orderedIds.entries()) {
     await db.update(routineExercises).set({ position }).where(eq(routineExercises.id, id));
   }
 }
-
-export const deleteFolder = (folder: string) => db.delete(routines).where(eq(routines.folder, folder));
 
 // ─── Custom exercises ────────────────────────────────────────────────────────
 
@@ -424,10 +439,13 @@ export async function createCustomExercise(input: CustomExerciseInput) {
   return id;
 }
 
-export const updateCustomExercise = (id: string, input: CustomExerciseInput) =>
-  db.update(customExercises).set({ ...input, name: input.name.trim() }).where(eq(customExercises.id, id));
+export const updateCustomExercise = async (id: string, input: CustomExerciseInput) => {
+  await db.update(customExercises).set({ ...input, name: input.name.trim() }).where(eq(customExercises.id, id));
+};
 
-export const deleteCustomExercise = (id: string) => db.delete(customExercises).where(eq(customExercises.id, id));
+export const deleteCustomExercise = async (id: string) => {
+  await db.delete(customExercises).where(eq(customExercises.id, id));
+};
 
 // ─── Everything ──────────────────────────────────────────────────────────────
 

@@ -25,10 +25,12 @@ interface Props {
   live: boolean;
   unit: Unit;
   inSuperset: 'first' | 'middle' | 'last' | null;
+  /** The last exercise can't start a superset: there's nothing after it. */
+  isLast: boolean;
   onPr?: (exerciseId: string, set: WorkoutSet) => void;
 }
 
-export function ExerciseBlock({ exercise, live, unit, inSuperset, onPr }: Props) {
+export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr }: Props) {
   const info = useCatalog().get(exercise.exerciseId);
   const last = useLive(() => (live ? getLastSession(exercise.exerciseId) : Promise.resolve([])), [exercise.exerciseId, live]);
   const [editingNote, setEditingNote] = useState(false);
@@ -41,6 +43,9 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, onPr }: Props)
   const numbers = exercise.sets.map((s) => (s.kind === 'warmup' ? 0 : ++n));
   let w = 0;
   const previousFor = (s: WorkoutSet) => (s.kind === 'warmup' ? undefined : working[w++]);
+  /** The nearest working set above with a weight or reps, so the next empty set suggests it. */
+  const aboveFor = (i: number) =>
+    exercise.sets.slice(0, i).findLast((s) => s.kind !== 'warmup' && (s.weight != null || s.reps != null)) ?? undefined;
 
   const remove = () => {
     const logged = exercise.sets.some((s) => s.done);
@@ -64,23 +69,23 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, onPr }: Props)
       ) : null}
       <View className="min-w-0 flex-1 gap-2 rounded-3xl bg-surface p-3">
         <View className="flex-row items-center gap-3">
-          <Pressable onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exerciseId } })}>
+          <Pressable onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exerciseId, overModal: '1' } })}>
             <ExerciseThumb exercise={info} size={44} />
           </Pressable>
-          <Pressable className="min-w-0 flex-1" onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exerciseId } })}>
-            <Text className="text-base font-semibold text-foreground" numberOfLines={2}>
+          <Pressable className="min-w-0 flex-1" onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exerciseId, overModal: '1' } })}>
+            <Text className="text-body font-semibold text-foreground" numberOfLines={2}>
               {info.name}
             </Text>
             <View className="flex-row items-center gap-1.5">
-              {inSuperset === 'first' ? <Text className="text-xs font-semibold text-accent">SUPERSET ·</Text> : null}
-              <Text className="shrink text-xs text-muted" numberOfLines={1}>
+              {inSuperset === 'first' ? <Text className="text-footnote font-semibold text-accent">SUPERSET ·</Text> : null}
+              <Text className="shrink text-footnote text-muted" numberOfLines={1}>
                 {capitalize(info.primaryMuscles[0] ?? 'Custom')}
                 {exercise.restSeconds != null ? ` · Rest ${formatRest(exercise.restSeconds)}` : ''}
               </Text>
               {live && gain > 0 ? (
                 <View className="flex-row items-center gap-0.5 rounded-full bg-success/15 px-1.5 py-0.5">
                   <Glyph name="up" size={9} tone="success" weight="bold" />
-                  <Text className="text-[10px] font-bold text-success">{formatWeight(gain, unit)}</Text>
+                  <Text className="text-caption2 font-bold text-success">{formatWeight(gain, unit)}</Text>
                 </View>
               ) : null}
             </View>
@@ -96,7 +101,7 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, onPr }: Props)
                   <Glyph name="note" size={16} />
                   <Menu.ItemTitle>{exercise.notes ? 'Edit note' : 'Add note'}</Menu.ItemTitle>
                 </Menu.Item>
-                {live ? (
+                {live && firstWork?.weight ? (
                   <Menu.Item onPress={run(() => addWarmups(exercise.id))}>
                     <Glyph name="warmup" size={16} />
                     <Menu.ItemTitle>Add warm-up sets</Menu.ItemTitle>
@@ -108,10 +113,12 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, onPr }: Props)
                     <Menu.ItemTitle>Plate calculator</Menu.ItemTitle>
                   </Menu.Item>
                 ) : null}
-                <Menu.Item onPress={run(() => toggleSuperset(exercise.id))}>
-                  <Glyph name={exercise.superset != null ? 'unlink' : 'link'} size={16} />
-                  <Menu.ItemTitle>{exercise.superset != null ? 'Remove from superset' : 'Superset with next'}</Menu.ItemTitle>
-                </Menu.Item>
+                {exercise.superset != null || !isLast ? (
+                  <Menu.Item onPress={run(() => toggleSuperset(exercise.id))}>
+                    <Glyph name={exercise.superset != null ? 'unlink' : 'link'} size={16} />
+                    <Menu.ItemTitle>{exercise.superset != null ? 'Remove from superset' : 'Superset with next'}</Menu.ItemTitle>
+                  </Menu.Item>
+                ) : null}
                 <Menu.Item onPress={() => router.push({ pathname: '/picker', params: { mode: 'replace', target: String(exercise.id) } })}>
                   <Glyph name="swap" size={16} />
                   <Menu.ItemTitle>Replace exercise</Menu.ItemTitle>
@@ -130,7 +137,7 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, onPr }: Props)
                           onPress={() => updateExercise(exercise.id, { restSeconds: s })}
                           className={`rounded-full px-2.5 py-1.5 ${exercise.restSeconds === s ? 'bg-accent' : 'bg-default'}`}
                         >
-                          <Text className={`text-xs font-semibold ${exercise.restSeconds === s ? 'text-accent-foreground' : 'text-foreground'}`}>
+                          <Text className={`text-footnote font-semibold ${exercise.restSeconds === s ? 'text-accent-foreground' : 'text-foreground'}`}>
                             {s == null ? 'Default' : formatRest(s)}
                           </Text>
                         </Pressable>
@@ -158,26 +165,27 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, onPr }: Props)
             autoFocus={editingNote && !exercise.notes}
             placeholder="Note: seat height, grip, cues…"
             multiline
-            className="rounded-xl bg-default px-3 py-2 text-sm text-foreground"
+            className="rounded-xl bg-default px-3 py-2 text-subhead text-foreground"
             placeholderTextColorClassName="accent-muted"
           />
         ) : null}
 
         <View className="flex-row items-center gap-2 px-1 pt-1">
-          <Text className="w-9 text-center text-[11px] font-semibold uppercase text-muted">Set</Text>
-          <Text className="flex-[1.3] text-center text-[11px] font-semibold uppercase text-muted">{live ? 'Previous' : ''}</Text>
-          <Text className="flex-1 text-center text-[11px] font-semibold uppercase text-muted">{unit}</Text>
-          <Text className="flex-1 text-center text-[11px] font-semibold uppercase text-muted">Reps</Text>
+          <Text className="w-9 text-center text-caption2 font-semibold uppercase text-muted">Set</Text>
+          {live ? <Text className="flex-[1.3] text-center text-caption2 font-semibold uppercase text-muted">Previous</Text> : null}
+          <Text className="flex-1 text-center text-caption2 font-semibold uppercase text-muted">{unit}</Text>
+          <Text className="flex-1 text-center text-caption2 font-semibold uppercase text-muted">Reps</Text>
           {live ? <View className="w-11 items-center"><Glyph name="check" size={12} tone="muted" /></View> : null}
         </View>
 
         <View className="gap-1">
           {exercise.sets.map((set, i) => (
-            <Animated.View key={`${set.id}:${set.weight}:${set.reps}:${unit}`} entering={enter} layout={layout}>
+            <Animated.View key={set.id} entering={enter} layout={layout}>
               <SetRow
                 set={set}
                 number={numbers[i]}
                 previous={live ? previousFor(set) : undefined}
+                above={live && set.kind !== 'warmup' ? aboveFor(i) : undefined}
                 unit={unit}
                 live={live}
                 onPr={(s) => onPr?.(exercise.exerciseId, s)}

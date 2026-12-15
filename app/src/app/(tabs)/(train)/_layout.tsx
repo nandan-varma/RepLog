@@ -1,16 +1,9 @@
 import { Stack } from 'expo-router';
 
+/** Tab roots have no header: the tab bar already names the screen, and each screen's top row carries its actions. */
 export default function Layout() {
   return (
-    <Stack
-      screenOptions={{
-        headerLargeTitle: true,
-        headerTransparent: process.env.EXPO_OS === 'ios',
-        headerShadowVisible: false,
-        headerLargeTitleShadowVisible: false,
-        headerBackButtonDisplayMode: 'minimal',
-      }}
-    >
+    <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" options={{ title: 'Train' }} />
     </Stack>
   );

@@ -73,13 +73,13 @@ function Editor({ routine, busy }: { routine: Routine; busy: boolean }) {
       </Stack.Toolbar>
       <Screen automaticallyAdjustKeyboardInsets contentContainerClassName="gap-5">
         <View className="gap-1">
-          {routine.folder ? <Text className="text-sm font-semibold uppercase tracking-wide text-accent">{routine.folder}</Text> : null}
+          {routine.folder ? <Text className="text-subhead font-semibold uppercase tracking-wide text-accent">{routine.folder}</Text> : null}
           <TextInput
             value={name}
             onChangeText={setName}
             onEndEditing={() => name.trim() && updateRoutine(routine.id, { name: name.trim() })}
             selectTextOnFocus={routine.name === 'New routine'}
-            className="text-3xl font-bold text-foreground"
+            className="text-title1 font-bold text-foreground"
             accessibilityLabel="Routine name"
           />
           <TextInput
@@ -88,7 +88,7 @@ function Editor({ routine, busy }: { routine: Routine; busy: boolean }) {
             onEndEditing={() => updateRoutine(routine.id, { notes: notes.trim() })}
             placeholder="Add a description"
             multiline
-            className="text-base text-muted"
+            className="text-body text-muted"
             placeholderTextColorClassName="accent-muted"
           />
         </View>
@@ -108,7 +108,7 @@ function Editor({ routine, busy }: { routine: Routine; busy: boolean }) {
                   <Pressable onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: item.exerciseId } })}>
                     <ExerciseThumb exercise={exercise} size={44} />
                   </Pressable>
-                  <Text className="min-w-0 flex-1 text-base font-semibold text-foreground" numberOfLines={2}>
+                  <Text className="min-w-0 flex-1 text-body font-semibold text-foreground" numberOfLines={2}>
                     {exercise.name}
                   </Text>
                   <Menu>
@@ -134,16 +134,16 @@ function Editor({ routine, busy }: { routine: Routine; busy: boolean }) {
                 </View>
                 <View className="flex-row items-center justify-between">
                   <View className="flex-row items-center gap-2">
-                    <Text className="text-xs font-semibold uppercase text-muted">Sets</Text>
+                    <Text className="text-footnote font-semibold uppercase text-muted">Sets</Text>
                     <Stepper value={item.sets} max={12} onChange={(sets) => updateRoutineExercise(item.id, { sets })} />
                   </View>
                   <View className="flex-row items-center gap-2">
-                    <Text className="text-xs font-semibold uppercase text-muted">Reps</Text>
+                    <Text className="text-footnote font-semibold uppercase text-muted">Reps</Text>
                     <Stepper value={item.reps ?? 10} max={100} onChange={(reps) => updateRoutineExercise(item.id, { reps })} />
                   </View>
                 </View>
                 {item.restSeconds != null ? (
-                  <Text className="text-xs text-muted">Rest {formatRest(item.restSeconds)}</Text>
+                  <Text className="text-footnote text-muted">Rest {formatRest(item.restSeconds)}</Text>
                 ) : null}
               </Animated.View>
             );

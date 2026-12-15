@@ -27,7 +27,7 @@ export default function Reorder() {
 
   return (
     <Animated.ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerClassName="px-4 pb-10 pt-4">
-      <Text className="px-1 pb-3 text-sm text-muted">Hold and drag to change the order.</Text>
+      <Text className="px-1 pb-3 text-subhead text-muted">Hold and drag to change the order.</Text>
       <Sortable.Grid
         columns={1}
         data={items}
@@ -45,7 +45,7 @@ export default function Reorder() {
           return (
             <View className="h-16 flex-row items-center gap-3 rounded-2xl bg-surface px-3">
               <ExerciseThumb exercise={exercise} size={40} />
-              <Text className="min-w-0 flex-1 text-base font-medium text-foreground" numberOfLines={1}>
+              <Text className="min-w-0 flex-1 text-body font-medium text-foreground" numberOfLines={1}>
                 {exercise.name}
               </Text>
               <Glyph name="handle" tone="muted" />

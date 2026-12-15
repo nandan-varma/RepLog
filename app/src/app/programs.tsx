@@ -19,7 +19,7 @@ export default function Programs() {
   const installed = new Set(routines?.map((r) => r.folder));
   return (
     <Screen contentContainerClassName="gap-4">
-      <Text className="px-1 text-base leading-6 text-muted">Well-known programs, ready to run. Adding one creates its routines on the Train tab.</Text>
+      <Text className="px-1 text-body leading-6 text-muted">Well-known programs, ready to run. Adding one creates its routines on the Train tab.</Text>
       {PROGRAMS.map((p, i) => (
         <ProgramCard key={p.id} program={p} index={i} installed={installed.has(p.name)} />
       ))}
@@ -40,11 +40,11 @@ function ProgramCard({ program, index, installed }: { program: Program; index: n
   };
 
   return (
-    <Animated.View entering={enterAt(index)} className="gap-3 rounded-[28px] bg-surface p-4">
+    <Animated.View entering={enterAt(index)} className="gap-3 rounded-3xl bg-surface p-4">
       <View className="flex-row gap-3">
         <View className="min-w-0 flex-1 gap-1">
-          <Text className="text-xl font-bold text-foreground">{program.name}</Text>
-          <Text className="text-[15px] leading-5 text-muted">{program.summary}</Text>
+          <Text className="text-title3 font-bold text-foreground">{program.name}</Text>
+          <Text className="text-subhead leading-5 text-muted">{program.summary}</Text>
           <View className="flex-row flex-wrap gap-1.5 pt-1">
             <Tag>{program.schedule}</Tag>
             <Tag>{capitalize(program.goal)}</Tag>
@@ -57,8 +57,8 @@ function ProgramCard({ program, index, installed }: { program: Program; index: n
       </View>
       {program.days.map((day) => (
         <View key={day.name} className="gap-0.5">
-          <Text className="text-sm font-semibold text-foreground">{day.name}</Text>
-          <Text className="text-sm leading-5 text-muted">
+          <Text className="text-subhead font-semibold text-foreground">{day.name}</Text>
+          <Text className="text-subhead leading-5 text-muted">
             {day.exercises.map(([id, sets, reps]) => `${get(id).name} ${sets}×${reps}`).join('  ·  ')}
           </Text>
         </View>
@@ -74,7 +74,7 @@ function ProgramCard({ program, index, installed }: { program: Program; index: n
 function Tag({ children }: { children: string }) {
   return (
     <View className="rounded-full bg-default px-2.5 py-1">
-      <Text className="text-xs font-medium text-foreground">{children}</Text>
+      <Text className="text-footnote font-medium text-foreground">{children}</Text>
     </View>
   );
 }

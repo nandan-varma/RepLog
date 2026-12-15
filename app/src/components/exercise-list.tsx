@@ -18,11 +18,13 @@ interface Props {
   onPress: (exercise: Exercise) => void;
   onCreate?: (name: string) => void;
   bottomInset?: number;
+  /** False when a pinned bar above the list already clears the status bar. */
+  insetTop?: boolean;
   header?: ReactElement;
 }
 
 /** Searchable, filterable exercise list; recent picks float to the top when not searching. */
-export function ExerciseList({ query, selected, recent = [], onPress, onCreate, bottomInset = 0, header }: Props) {
+export function ExerciseList({ query, selected, recent = [], onPress, onCreate, bottomInset = 0, insetTop = true, header }: Props) {
   const { search, get } = useCatalog();
   const [muscle, setMuscle] = useState<string | null>(null);
   const [equipment, setEquipment] = useState<string | null>(null);
@@ -35,16 +37,32 @@ export function ExerciseList({ query, selected, recent = [], onPress, onCreate, 
   }, [search, get, query, muscle, equipment, recent]);
 
   const q = query.trim();
-  const canCreate = onCreate && q && !results.some((e) => e.name.toLowerCase() === q.toLowerCase());
+  const canCreate = onCreate && q.length >= 2 && !results.some((e) => e.name.toLowerCase() === q.toLowerCase());
+  // With matches, creating is the fallback at the end; with none, it's the answer, so it leads.
+  const createRow = canCreate ? (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => onCreate(q)}
+      className={`mx-4 flex-row items-center gap-3 rounded-2xl p-3 active:opacity-70 ${results.length ? 'mt-2 bg-surface' : 'bg-accent/10'}`}
+    >
+      <View className={`h-12 w-12 items-center justify-center rounded-xl ${results.length ? 'bg-default' : 'bg-accent'}`}>
+        <Glyph name="add" tone={results.length ? 'accent' : 'accent-foreground'} weight="bold" />
+      </View>
+      <Text className="min-w-0 flex-1 text-body text-foreground" numberOfLines={2}>
+        Create <Text className="font-semibold">“{q}”</Text>
+      </Text>
+    </Pressable>
+  ) : null;
   const recentCount = !q && !muscle && !equipment ? recent.length : 0;
 
   return (
     <LegendList
       data={results}
+      extraData={selected}
       keyExtractor={(e) => e.id}
       estimatedItemSize={64}
       recycleItems
-      contentInsetAdjustmentBehavior="automatic"
+      contentInsetAdjustmentBehavior={insetTop ? 'automatic' : 'never'}
       showsVerticalScrollIndicator={false}
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
@@ -91,24 +109,16 @@ export function ExerciseList({ query, selected, recent = [], onPress, onCreate, 
               </Chip>
             ))}
           </ScrollView>
-          {canCreate ? (
-            <Pressable onPress={() => onCreate(q)} className="mx-4 flex-row items-center gap-3 rounded-2xl bg-accent/10 p-3">
-              <View className="h-12 w-12 items-center justify-center rounded-xl bg-accent">
-                <Glyph name="add" tone="accent-foreground" weight="bold" />
-              </View>
-              <Text className="min-w-0 flex-1 text-base text-foreground" numberOfLines={2}>
-                Create <Text className="font-semibold">“{q}”</Text>
-              </Text>
-            </Pressable>
-          ) : null}
-          {recentCount ? <Text className="px-5 pt-2 text-xs font-semibold uppercase tracking-wide text-muted">Recent</Text> : null}
+          {results.length ? null : createRow}
+          {recentCount ? <Text className="px-5 pt-2 text-footnote font-semibold uppercase tracking-wide text-muted">Recent</Text> : null}
         </View>
       }
       ListEmptyComponent={canCreate ? null : <Text className="p-10 text-center text-muted">No exercises match.</Text>}
+      ListFooterComponent={results.length ? createRow : null}
       renderItem={({ item, index }) => (
         <>
           {recentCount && index === recentCount ? (
-            <Text className="px-5 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted">All exercises</Text>
+            <Text className="px-5 pb-1 pt-4 text-footnote font-semibold uppercase tracking-wide text-muted">All exercises</Text>
           ) : null}
           <ExerciseRow exercise={item} selected={selected?.includes(item.id)} onPress={() => onPress(item)} />
         </>
@@ -120,13 +130,18 @@ export function ExerciseList({ query, selected, recent = [], onPress, onCreate, 
 function ExerciseRow({ exercise, selected, onPress }: { exercise: Exercise; selected?: boolean; onPress: () => void }) {
   const detail = [exercise.primaryMuscles[0], exercise.equipment].filter((s): s is string => !!s).map(capitalize).join(' · ');
   return (
-    <Pressable onPress={onPress} className="h-16 flex-row items-center gap-3 px-4 active:opacity-60">
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={selected === undefined ? undefined : { selected }}
+      className={`h-16 flex-row items-center gap-3 px-4 active:bg-default ${selected ? 'bg-accent/8' : ''}`}
+    >
       <ExerciseThumb exercise={exercise} size={48} />
       <View className="min-w-0 flex-1">
-        <Text className="text-base font-medium text-foreground" numberOfLines={1}>
+        <Text className="text-body font-medium text-foreground" numberOfLines={1}>
           {exercise.name}
         </Text>
-        <Text className="text-sm text-muted" numberOfLines={1}>
+        <Text className="text-subhead text-muted" numberOfLines={1}>
           {detail || 'Custom exercise'}
         </Text>
       </View>

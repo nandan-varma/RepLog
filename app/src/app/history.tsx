@@ -36,7 +36,7 @@ export default function History() {
       ListEmptyComponent={<Empty glyph="calendar" title="No workouts yet" body="Finished workouts show up here." />}
       renderItem={({ item }) =>
         item.type === 'month' ? (
-          <Text className="px-1 pb-2 pt-5 text-sm font-semibold uppercase tracking-wide text-muted">{item.label}</Text>
+          <Text className="px-1 pb-2 pt-5 text-subhead font-semibold uppercase tracking-wide text-muted">{item.label}</Text>
         ) : (
           <View className="pb-2">
             <WorkoutCard workout={item.workout} unit={unit} />

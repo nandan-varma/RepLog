@@ -14,7 +14,8 @@ export function Screen({ children, contentContainerClassName, ...props }: Scroll
       showsVerticalScrollIndicator={false}
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
-      contentContainerClassName={`gap-7 px-4 pb-32 pt-2 ${contentContainerClassName ?? ''}`}
+      // Native insets already clear the tab bar; this is just breathing room after the last card.
+      contentContainerClassName={`gap-6 px-4 pb-6 pt-2 ${contentContainerClassName ?? ''}`}
       {...props}
     >
       {children}
@@ -38,12 +39,12 @@ export function Section({
     <View className={`gap-3 ${className ?? ''}`}>
       {title ? (
         <View className="flex-row items-baseline justify-between gap-3 px-1">
-          <Text className="shrink text-xl font-bold text-foreground" numberOfLines={1}>
+          <Text className="shrink text-title3 font-bold text-foreground" numberOfLines={1}>
             {title}
           </Text>
           {action ? (
             <Tap onPress={action.onPress} className="rounded-full px-1 py-0.5">
-              <Text className="text-base font-medium text-accent">{action.label}</Text>
+              <Text className="text-body font-medium text-accent">{action.label}</Text>
             </Tap>
           ) : null}
         </View>
@@ -88,12 +89,12 @@ export function Stat({ label, value, glyph, className }: { label: string; value:
   return (
     <View className={`min-w-0 gap-0.5 ${className ?? ''}`}>
       <View className="flex-row items-center gap-1">
-        {glyph ? <Glyph name={glyph} size={12} tone="muted" /> : null}
-        <Text className="text-xs font-semibold uppercase tracking-wide text-muted" numberOfLines={1}>
+        {glyph ? <Glyph name={glyph} size={12} tone="accent" weight="semibold" /> : null}
+        <Text className="text-footnote font-semibold uppercase tracking-wide text-muted" numberOfLines={1}>
           {label}
         </Text>
       </View>
-      <Text className="text-2xl font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }} numberOfLines={1} adjustsFontSizeToFit>
+      <Text className="text-title2 font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }} numberOfLines={1} adjustsFontSizeToFit>
         {value}
       </Text>
     </View>
@@ -106,8 +107,8 @@ export function Empty({ glyph, title, body, children }: { glyph: GlyphName; titl
       <View className="h-16 w-16 items-center justify-center rounded-full bg-accent/12">
         <Glyph name={glyph} size={28} tone="accent" />
       </View>
-      <Text className="text-center text-lg font-semibold text-foreground">{title}</Text>
-      {body ? <Text className="text-center text-base leading-6 text-muted">{body}</Text> : null}
+      <Text className="text-center text-body font-semibold text-foreground">{title}</Text>
+      {body ? <Text className="text-center text-body leading-6 text-muted">{body}</Text> : null}
       {children}
     </Animated.View>
   );

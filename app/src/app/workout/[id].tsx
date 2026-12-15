@@ -1,4 +1,3 @@
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { shareAsync } from 'expo-sharing';
@@ -9,9 +8,12 @@ import Animated from 'react-native-reanimated';
 import { captureRef } from 'react-native-view-shot';
 
 import { begin } from '@/components/cards';
+import { DateField } from '@/components/date-field';
 import { ExerciseBlock } from '@/components/exercise-block';
 import { Glyph } from '@/components/glyph';
 import { RestBar } from '@/components/rest-bar';
+import { Ticker } from '@/components/ticker';
+import { SetKeyboardToolbar } from '@/components/set-keyboard';
 import { Empty, Stat } from '@/components/ui';
 import { deleteWorkout, discardWorkout, finishWorkout, repeatWorkout, routineFromWorkout, updateWorkout } from '@/db/actions';
 import { useLive } from '@/db/live';
@@ -63,7 +65,17 @@ function Exercises({ workout, unit, live, onPr }: { workout: Workout; unit: Unit
       {workout.exercises.map((exercise, i) => {
         const g = exercise.superset;
         const inSuperset = g == null ? null : groups[i - 1] !== g ? 'first' : groups[i + 1] !== g ? 'last' : 'middle';
-        return <ExerciseBlock key={exercise.id} exercise={exercise} live={live} unit={unit} inSuperset={inSuperset} onPr={onPr} />;
+        return (
+          <ExerciseBlock
+            key={exercise.id}
+            exercise={exercise}
+            live={live}
+            unit={unit}
+            inSuperset={inSuperset}
+            isLast={i === workout.exercises.length - 1}
+            onPr={onPr}
+          />
+        );
       })}
     </>
   );
@@ -78,7 +90,7 @@ function NameAndNotes({ workout }: { workout: Workout }) {
         value={name}
         onChangeText={setName}
         onEndEditing={() => name.trim() && updateWorkout(workout.id, { name: name.trim() })}
-        className="text-3xl font-bold text-foreground"
+        className="text-title1 font-bold text-foreground"
         accessibilityLabel="Workout name"
         returnKeyType="done"
       />
@@ -88,7 +100,7 @@ function NameAndNotes({ workout }: { workout: Workout }) {
         onEndEditing={() => updateWorkout(workout.id, { notes: notes.trim() })}
         placeholder="Add a note"
         multiline
-        className="text-base text-muted"
+        className="text-body text-muted"
         placeholderTextColorClassName="accent-muted"
       />
     </View>
@@ -146,7 +158,12 @@ function LiveWorkout({ workout, unit }: { workout: Workout; unit: Unit }) {
 
   return (
     <View className="flex-1">
-      <Stack.Screen options={{ title: formatClock((now - workout.startedAt.getTime()) / 1000) }} />
+      <Stack.Screen
+        options={{
+          title: 'Workout',
+          headerTitle: () => <Ticker value={formatClock((now - workout.startedAt.getTime()) / 1000)} className="text-body font-semibold text-foreground" />,
+        }}
+      />
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button icon="chevron.down" accessibilityLabel="Minimize" onPress={() => router.back()} />
       </Stack.Toolbar>
@@ -187,12 +204,13 @@ function LiveWorkout({ workout, unit }: { workout: Workout; unit: Unit }) {
         )}
 
         <Button size="lg" variant={workout.exercises.length ? 'secondary' : 'primary'} onPress={() => router.push({ pathname: '/picker', params: { mode: 'add', target: String(workout.id) } })}>
-          <Glyph name="add" size={16} tone={workout.exercises.length ? 'foreground' : 'accent-foreground'} weight="bold" />
+          <Glyph name="add" size={16} tone={workout.exercises.length ? 'accent' : 'accent-foreground'} weight="bold" />
           <Button.Label>Add exercises</Button.Label>
         </Button>
       </ScrollView>
 
       {workout.restEndsAt ? <RestBar workoutId={workout.id} endsAt={workout.restEndsAt} total={workout.restSeconds ?? 90} /> : null}
+      <SetKeyboardToolbar />
     </View>
   );
 }
@@ -261,15 +279,15 @@ function PastWorkout({ workout, unit, celebrate }: { workout: Workout; unit: Uni
         showsVerticalScrollIndicator={false}
         contentContainerClassName="gap-4 px-4 pb-24 pt-3"
       >
-        <View ref={summary} collapsable={false} className="gap-4 rounded-[28px] bg-surface p-5">
+        <View ref={summary} collapsable={false} className="gap-4 rounded-3xl bg-surface p-5">
           {celebrate ? (
             <Animated.View entering={pop} className="flex-row items-center gap-3">
               <View className="h-12 w-12 items-center justify-center rounded-2xl bg-warning/15">
                 <Glyph name="trophy" size={24} tone="warning" bounce />
               </View>
               <View className="min-w-0 flex-1">
-                <Text className="text-xl font-bold text-foreground">Workout complete</Text>
-                <Text className="text-sm text-muted">Saved to your history{workout.notes ? '' : '.'}</Text>
+                <Text className="text-title3 font-bold text-foreground">Workout complete</Text>
+                <Text className="text-subhead text-muted">Saved to your history{workout.notes ? '' : '.'}</Text>
               </View>
             </Animated.View>
           ) : null}
@@ -282,14 +300,14 @@ function PastWorkout({ workout, unit, celebrate }: { workout: Workout; unit: Uni
         </View>
 
         <Animated.View entering={enter} className="flex-row items-center justify-between rounded-2xl bg-surface px-4 py-2">
-          <Text className="text-base font-medium text-foreground">Started</Text>
-          <DateTimePicker value={workout.startedAt} mode="datetime" display="compact" maximumDate={new Date()} onChange={(_, date) => date && moveTo(date)} />
+          <Text className="text-body font-medium text-foreground">Started</Text>
+          <DateField value={workout.startedAt} mode="datetime" maximumDate={new Date()} onChange={moveTo} />
         </Animated.View>
 
         <Exercises workout={workout} unit={unit} live={false} />
 
         <Button size="lg" variant="secondary" onPress={() => router.push({ pathname: '/picker', params: { mode: 'add', target: String(workout.id) } })}>
-          <Glyph name="add" size={16} weight="bold" />
+          <Glyph name="add" size={16} tone="accent" weight="bold" />
           <Button.Label>Add exercises</Button.Label>
         </Button>
       </ScrollView>

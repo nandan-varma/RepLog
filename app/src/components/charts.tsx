@@ -22,8 +22,8 @@ export function TrendChart({ values, height = 140, format = String }: TrendProps
   return (
     <View className="gap-1">
       <View className="flex-row justify-between">
-        <Text className="text-xs text-muted">Low {format(min)}</Text>
-        <Text className="text-xs font-semibold text-accent">Best {format(max)}</Text>
+        <Text className="text-footnote text-muted">Low {format(min)}</Text>
+        <Text className="text-footnote font-semibold text-accent">Best {format(max)}</Text>
       </View>
       <LineChart
         data={values.map((value) => ({ value }))}

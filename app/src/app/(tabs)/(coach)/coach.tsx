@@ -1,72 +1,90 @@
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls, type UIMessage } from 'ai';
-import { eq } from 'drizzle-orm';
 import { fetch as expoFetch } from 'expo/fetch';
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { Spinner } from 'heroui-native';
+import { useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AgentToolName } from 'replog-shared';
 
-import { Glyph, type GlyphName } from '@/components/glyph';
+import { Glass } from '@/components/glass';
+import { Glyph } from '@/components/glyph';
+import { Markdown } from '@/components/markdown';
+import { IconButton, TopBar, TopFade } from '@/components/top-bar';
 import { Tap } from '@/components/ui';
-import { db } from '@/db';
-import { kv } from '@/db/schema';
+import { useLive } from '@/db/live';
 import { runTool, TOOL_LABELS, WRITE_TOOLS } from '@/lib/agent';
 import { useCatalog } from '@/lib/catalog';
+import { getChat, listChats, newChatId, saveChat } from '@/lib/chats';
 import { haptic } from '@/lib/haptics';
 import { enter, enterAt } from '@/lib/motion';
 import { getSettings } from '@/lib/settings';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
-const SUGGESTIONS: { glyph: GlyphName; text: string }[] = [
-  { glyph: 'book', text: 'Build me a 3-day plan for my goal' },
-  { glyph: 'chart', text: 'How is my training going?' },
-  { glyph: 'dumbbell', text: 'Log bench press 3×8 at 60' },
-  { glyph: 'target', text: 'Which muscles am I neglecting?' },
-];
+/** iOS 26 tab bar accessory metrics, so the composer is the third matching pill in the stack. */
+const PILL = { inset: 21.33, height: 46.67, gap: 7.67 };
 
-async function loadChat(): Promise<UIMessage[]> {
-  const [row] = await db.select().from(kv).where(eq(kv.key, 'coach'));
-  return row ? (JSON.parse(row.value) as UIMessage[]) : [];
-}
-
-async function saveChat(messages: UIMessage[]) {
-  const value = JSON.stringify(messages.slice(-60));
-  await db.insert(kv).values({ key: 'coach', value }).onConflictDoUpdate({ target: kv.key, set: { value } });
-}
+/** Short, tappable starters; each is something the coach can act on with its tools. */
+const SUGGESTIONS = ['What should I train today?', 'How was my week?', 'Plan a 3-day split', 'Which muscles am I skipping?'];
 
 async function context() {
   const s = await getSettings();
   return [
     `Today is ${new Date().toDateString()}.`,
     s.name ? `The user's name is ${s.name}.` : '',
-    `Weights are in ${s.unit}. Default rest is ${s.restSeconds}s. Goal: ${s.goal}.`,
+    `Weights are in ${s.unit}. Default rest is ${s.restSeconds}s. Goal: ${s.goal}. Weekly goal: ${s.weeklyGoal} workouts.`,
+    'Be brief: answer in one to three short sentences or a short list, unless the user asks for detail. No preamble.',
   ].join(' ');
 }
 
 export default function CoachScreen() {
+  const params = useLocalSearchParams<{ prompt?: string; chat?: string }>();
+  const [chatId, setChatId] = useState<string>();
   const [initial, setInitial] = useState<UIMessage[]>();
+
+  // Open the chat asked for, else pick up the latest conversation, else start fresh.
   useEffect(() => {
-    loadChat().then(setInitial);
-  }, []);
-  if (!initial) return null;
-  return <Chat initial={initial} />;
+    let live = true;
+    (async () => {
+      const chat = params.chat ? await getChat(params.chat) : params.prompt ? null : (await listChats())[0];
+      if (!live) return;
+      setChatId(chat?.id ?? newChatId());
+      setInitial(chat?.messages ?? []);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [params.chat, params.prompt]);
+
+  if (!chatId || !initial) return null;
+  return (
+    <Conversation
+      key={chatId}
+      id={chatId}
+      initial={initial}
+      prompt={params.prompt}
+      onNew={() => {
+        setInitial([]);
+        setChatId(newChatId());
+      }}
+    />
+  );
 }
 
-function Chat({ initial }: { initial: UIMessage[] }) {
+function Conversation({ id, initial, prompt, onNew }: { id: string; initial: UIMessage[]; prompt?: string; onNew: () => void }) {
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
-  const { prompt } = useLocalSearchParams<{ prompt?: string }>();
   const [draft, setDraft] = useState('');
-  const [keyboard, setKeyboard] = useState(false);
+  const [viewport, setViewport] = useState(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const sentPrompt = useRef<string | undefined>(undefined);
+  const chats = useLive(listChats, []);
 
-  const { messages, sendMessage, addToolOutput, status, stop, setMessages, error, clearError } = useChat({
+  const { messages, sendMessage, addToolOutput, status, stop, error, clearError } = useChat({
+    id,
     messages: initial,
     transport: new DefaultChatTransport({
       api: `${API_URL}/api/chat`,
@@ -84,10 +102,11 @@ function Chat({ initial }: { initial: UIMessage[] }) {
         addToolOutput({ state: 'output-error', tool: toolCall.toolName, toolCallId: toolCall.toolCallId, errorText: (e as Error).message });
       }
     },
-    onFinish: ({ messages: m }) => saveChat(m),
+    onFinish: ({ messages: m }) => saveChat(id, m),
   });
 
   const busy = status === 'submitted' || status === 'streaming';
+  const canSend = !!draft.trim();
 
   const send = (text: string) => {
     const t = text.trim();
@@ -105,120 +124,159 @@ function Chat({ initial }: { initial: UIMessage[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- send once per prompt
   }, [prompt]);
 
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardWillShow', () => setKeyboard(true));
-    const hide = Keyboard.addListener('keyboardWillHide', () => setKeyboard(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
+  const empty = messages.length === 0;
+  const last = messages.at(-1);
+  // Dots until the first word of the answer lands (lookups can take a moment before any text).
+  const replying = last?.role === 'assistant' && last.parts.some((p) => p.type === 'text' && /\s/.test(p.text));
 
   return (
-    <KeyboardAvoidingView behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined} className="flex-1">
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon="square.and.pencil"
-          accessibilityLabel="New conversation"
-          disabled={!messages.length}
-          onPress={() => {
-            setMessages([]);
-            saveChat([]);
-          }}
-        />
-      </Stack.Toolbar>
-      <ScrollView
-        ref={scroll}
-        contentInsetAdjustmentBehavior="automatic"
-        showsVerticalScrollIndicator={false}
-        keyboardDismissMode="interactive"
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
-        contentContainerClassName="grow gap-3 px-4 pb-4 pt-2"
-      >
-        {messages.length === 0 ? (
-          <Animated.View entering={enter} className="flex-1 justify-center gap-6 py-6">
-            <View className="items-center gap-3">
-              <View className="h-16 w-16 items-center justify-center rounded-[22px] bg-accent">
-                <Glyph name="sparkles" size={30} tone="accent-foreground" bounce />
-              </View>
-              <Text className="text-center text-2xl font-bold text-foreground">Your coach</Text>
-              <Text className="text-center text-base leading-6 text-muted">
-                Ask anything, or tell it what to do: plan, log, edit, analyse. It only sees what it looks up.
-              </Text>
-            </View>
-            <View className="gap-2">
-              {SUGGESTIONS.map((s, i) => (
-                <Animated.View key={s.text} entering={enterAt(i + 1)}>
-                  <Tap onPress={() => send(s.text)} className="flex-row items-center gap-3 rounded-2xl bg-surface p-3.5">
-                    <Glyph name={s.glyph} size={18} tone="accent" />
-                    <Text className="min-w-0 flex-1 text-base text-foreground">{s.text}</Text>
-                  </Tap>
-                </Animated.View>
-              ))}
-            </View>
-          </Animated.View>
-        ) : (
-          messages.map((m) => <Message key={m.id} message={m} />)
-        )}
-        {status === 'submitted' ? <Spinner size="sm" className="self-start" /> : null}
-        {error ? (
-          <Pressable onPress={clearError} className="rounded-2xl bg-danger/12 p-3">
-            <Text className="text-sm text-danger">{error.message}</Text>
-          </Pressable>
-        ) : null}
-      </ScrollView>
-
-      <View className="flex-row items-end gap-2 px-4 pt-2" style={{ paddingBottom: keyboard ? 8 : insets.bottom + 64 }}>
-        <TextInput
-          value={draft}
-          onChangeText={setDraft}
-          placeholder="Ask or tell your coach…"
-          multiline
-          className="max-h-32 min-h-11 flex-1 rounded-[22px] bg-surface px-4 py-3 text-base text-foreground"
-          placeholderTextColorClassName="accent-muted"
-        />
-        <Tap
-          label={busy ? 'Stop' : 'Send'}
-          onPress={() => (busy ? stop() : send(draft))}
-          disabled={!busy && !draft.trim()}
-          className={`h-11 w-11 items-center justify-center rounded-full ${busy || draft.trim() ? 'bg-accent' : 'bg-default'}`}
+    // Offsetting by the bottom inset (tab bar + workout bar) lands the composer exactly on the keyboard.
+    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={-insets.bottom} style={{ flex: 1, paddingTop: insets.top }}>
+      <View className="px-4">
+        <TopBar
+          actions={
+            <>
+              {chats?.length ? <IconButton glyph="clock" label="Past chats" href="/chats" /> : null}
+              <IconButton glyph="edit" label="New chat" tone="accent" onPress={onNew} />
+            </>
+          }
         >
-          <Glyph name={busy ? 'stop' : 'send'} size={16} weight="bold" tone={busy || draft.trim() ? 'accent-foreground' : 'muted'} />
-        </Tap>
+
+        </TopBar>
       </View>
+
+      {empty ? (
+        // Nothing to scroll yet: a calm, centred prompt instead of a page of text.
+        <Animated.View entering={enter} className="flex-1 items-center justify-center gap-3 px-8">
+          <View className="h-14 w-14 items-center justify-center rounded-3xl bg-accent/15">
+            <Glyph name="sparkles" size={26} tone="accent" bounce />
+          </View>
+          <Text className="text-center text-title3 font-bold text-foreground">What do you need?</Text>
+          <Text className="text-center text-subhead text-muted">Plans, logging, edits and answers from your data.</Text>
+        </Animated.View>
+      ) : (
+        <ScrollView
+          ref={scroll}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          keyboardDismissMode="interactive"
+          onLayout={(e) => {
+            const height = e.nativeEvent.layout.height;
+            // The keyboard opening shrinks the view; keep the latest message in sight while you type.
+            if (height < viewport) scroll.current?.scrollToEnd({ animated: true });
+            setViewport(height);
+          }}
+          onContentSizeChange={(_, height) => height > viewport && scroll.current?.scrollToEnd({ animated: true })}
+          contentContainerClassName="gap-3 px-4 pb-3 pt-2"
+        >
+          {messages.map((m, i) => (
+            <Message key={m.id} message={m} streaming={status === 'streaming' && i === messages.length - 1} />
+          ))}
+          {busy && !replying ? <Thinking /> : null}
+          {error ? (
+            <Pressable onPress={clearError} className="rounded-2xl bg-danger/12 p-3">
+              <Text className="text-subhead text-danger">{error.message}</Text>
+            </Pressable>
+          ) : null}
+        </ScrollView>
+      )}
+
+      <View style={{ marginBottom: insets.bottom, paddingBottom: PILL.gap }} className="gap-2.5 pt-1">
+        {empty ? (
+          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 px-5">
+            {SUGGESTIONS.map((s, i) => (
+              <Animated.View key={s} entering={enterAt(i + 1)}>
+                <Tap onPress={() => send(s)} className="h-9 justify-center rounded-full border border-accent/40 bg-accent/10 px-3.5">
+                  <Text className="text-subhead font-medium text-accent">{s}</Text>
+                </Tap>
+              </Animated.View>
+            ))}
+          </ScrollView>
+        ) : null}
+
+        {/* One island with the native workout bar's exact inset, height and spacing (measured on device). */}
+        <Glass className="flex-row items-end rounded-3xl py-1 pl-4 pr-1" style={{ marginHorizontal: PILL.inset, minHeight: PILL.height }}>
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            placeholder="Message your coach"
+            multiline
+            accessibilityLabel="Message"
+            className="min-w-0 flex-1 text-foreground"
+            style={{ fontSize: 17, lineHeight: 22, paddingTop: 8, paddingBottom: 8, maxHeight: 120 }}
+            placeholderTextColorClassName="accent-muted"
+          />
+          <View style={{ width: PILL.height - 8, height: PILL.height - 8 }}>
+            <Tap
+              label={busy ? 'Stop' : 'Send'}
+              onPress={() => (busy ? stop() : send(draft))}
+              disabled={!busy && !canSend}
+              className={`h-full w-full items-center justify-center rounded-full ${busy || canSend ? 'bg-accent' : 'bg-default'}`}
+            >
+              <Glyph name={busy ? 'stop' : 'send'} size={15} weight="bold" tone={busy || canSend ? 'accent-foreground' : 'muted'} />
+            </Tap>
+          </View>
+        </Glass>
+      </View>
+      <TopFade />
     </KeyboardAvoidingView>
   );
 }
 
-function Message({ message }: { message: UIMessage }) {
+/** Three dots that breathe while the coach works; replaces per-lookup status lines. */
+function Thinking() {
+  return (
+    <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} className="flex-row gap-1 self-start rounded-full bg-surface px-3.5 py-3">
+      {[0, 1, 2].map((i) => (
+        <Dot key={i} delay={i * 160} />
+      ))}
+    </Animated.View>
+  );
+}
+
+function Dot({ delay }: { delay: number }) {
+  return (
+    <Animated.View
+      className="h-1.5 w-1.5 rounded-full bg-muted"
+      style={{
+        animationName: { '0%': { opacity: 0.3 }, '50%': { opacity: 1 }, '100%': { opacity: 0.3 } },
+        animationDuration: '900ms',
+        animationDelay: `${delay}ms`,
+        animationIterationCount: 'infinite',
+      }}
+    />
+  );
+}
+
+function Message({ message, streaming }: { message: UIMessage; streaming: boolean }) {
   const mine = message.role === 'user';
   return (
     <Animated.View entering={enter} className={`gap-1.5 ${mine ? 'items-end' : 'items-start'}`}>
       {message.parts.map((part, i) => {
         if (part.type === 'text' && part.text.trim()) {
-          return (
-            <View key={i} className={`max-w-[88%] rounded-[22px] px-4 py-2.5 ${mine ? 'rounded-br-md bg-accent' : 'rounded-bl-md bg-surface'}`}>
-              <Text selectable className={`text-base leading-6 ${mine ? 'text-accent-foreground' : 'text-foreground'}`}>
+          // Your messages are bubbles; the coach's replies read as plain full-width text, like a document.
+          return mine ? (
+            <View key={i} className="max-w-[85%] rounded-3xl rounded-br-md bg-accent px-4 py-2.5">
+              <Text selectable className="text-body text-accent-foreground">
                 {part.text.trim()}
               </Text>
             </View>
+          ) : (
+            <View key={i} className="w-full pr-4">
+              <Markdown text={part.text} streaming={streaming} />
+            </View>
           );
         }
+        // Lookups are noise once done; only changes the coach made (or failures) stay visible.
         if (part.type.startsWith('tool-') && 'state' in part) {
           const name = part.type.slice(5) as AgentToolName;
-          const write = WRITE_TOOLS.has(name);
           const failed = part.state === 'output-error';
-          const done = part.state === 'output-available';
+          if (!WRITE_TOOLS.has(name) && !failed) return null;
+          if (part.state !== 'output-available' && !failed) return null;
           return (
-            <View key={i} className={`flex-row items-center gap-1.5 rounded-full px-3 py-1.5 ${write ? (failed ? 'bg-danger/12' : 'bg-accent/12') : ''}`}>
-              {done || failed ? (
-                <Glyph name={failed ? 'close' : write ? 'check' : 'search'} size={11} tone={failed ? 'danger' : write ? 'accent' : 'muted'} weight="bold" />
-              ) : (
-                <Spinner size="sm" />
-              )}
-              <Text className={`text-xs font-semibold ${failed ? 'text-danger' : write ? 'text-accent' : 'text-muted'}`}>
-                {TOOL_LABELS[name] ?? name}
-              </Text>
+            <View key={i} className={`flex-row items-center gap-1.5 rounded-full px-3 py-1.5 ${failed ? 'bg-danger/12' : 'bg-accent/12'}`}>
+              <Glyph name={failed ? 'close' : 'check'} size={11} tone={failed ? 'danger' : 'accent'} weight="bold" />
+              <Text className={`text-footnote font-semibold ${failed ? 'text-danger' : 'text-accent'}`}>{TOOL_LABELS[name] ?? name}</Text>
             </View>
           );
         }

@@ -2,13 +2,32 @@
 @import 'uniwind';
 @import 'heroui-native/styles';
 
-@layer theme {
-  @variant light {
-    --accent: oklch(0.66 0.2 38);
-    --accent-foreground: oklch(1 0 0);
-  }
-  @variant dark {
-    --accent: oklch(0.72 0.18 42);
-    --accent-foreground: oklch(0.15 0 0);
-  }
+/*
+ * One type scale for the whole app, after Apple's text styles. Screens use these names
+ * (text-headline, text-footnote…) instead of raw sizes, so hierarchy stays consistent.
+ * Accent colours are set at runtime from the chosen palette (src/lib/settings.ts).
+ */
+@theme {
+  --text-hero: 48px;
+  --text-hero--line-height: 52px;
+  --text-large-title: 34px;
+  --text-large-title--line-height: 41px;
+  --text-title1: 28px;
+  --text-title1--line-height: 34px;
+  --text-title2: 22px;
+  --text-title2--line-height: 28px;
+  --text-title3: 20px;
+  --text-title3--line-height: 25px;
+  --text-body: 17px;
+  --text-body--line-height: 22px;
+  --text-callout: 16px;
+  --text-callout--line-height: 21px;
+  --text-subhead: 15px;
+  --text-subhead--line-height: 20px;
+  --text-footnote: 13px;
+  --text-footnote--line-height: 18px;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption2: 11px;
+  --text-caption2--line-height: 13px;
 }

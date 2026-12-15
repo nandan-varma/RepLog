@@ -9,6 +9,7 @@ const GLYPHS = {
   add: ['plus', 'add'],
   check: ['checkmark', 'check'],
   close: ['xmark', 'close'],
+  chevronUp: ['chevron.up', 'keyboard_arrow_up'],
   chevronDown: ['chevron.down', 'keyboard_arrow_down'],
   chevronRight: ['chevron.right', 'chevron_right'],
   more: ['ellipsis', 'more_horiz'],
@@ -82,6 +83,9 @@ export function Glyph({ name, size = 20, tone = 'foreground', color, bounce, wei
       weight={weight}
       tintColor={color ?? themed}
       animationSpec={bounce === undefined ? undefined : { effect: { type: 'bounce', wholeSymbol: true } }}
+      // Decorative: the control around it carries the label, so VoiceOver shouldn't read symbol names.
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
     />
   );
 }
