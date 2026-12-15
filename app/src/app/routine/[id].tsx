@@ -94,8 +94,8 @@ function Editor({ routine, busy }: { routine: Routine; busy: boolean }) {
         </View>
 
         {routine.exercises.length ? (
-          <View className="rounded-3xl bg-surface py-3">
-            <MuscleMap muscles={muscles} height={150} />
+          <View className="rounded-3xl bg-surface py-2">
+            <MuscleMap muscles={muscles} height={96} />
           </View>
         ) : null}
 

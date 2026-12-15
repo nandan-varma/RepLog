@@ -1,10 +1,10 @@
-import { Button, useToast } from 'heroui-native';
+import { useToast } from 'heroui-native';
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { Glyph } from '@/components/glyph';
 import { MuscleMap } from '@/components/muscle-map';
-import { Screen } from '@/components/ui';
+import { Screen, Tap } from '@/components/ui';
 import { PROGRAMS, type Program } from '@/data/programs';
 import { installProgram } from '@/db/actions';
 import { useLive } from '@/db/live';
@@ -19,7 +19,6 @@ export default function Programs() {
   const installed = new Set(routines?.map((r) => r.folder));
   return (
     <Screen contentContainerClassName="gap-4">
-      <Text className="px-1 text-body leading-6 text-muted">Well-known programs, ready to run. Adding one creates its routines on the Train tab.</Text>
       {PROGRAMS.map((p, i) => (
         <ProgramCard key={p.id} program={p} index={i} installed={installed.has(p.name)} />
       ))}
@@ -63,10 +62,15 @@ function ProgramCard({ program, index, installed }: { program: Program; index: n
           </Text>
         </View>
       ))}
-      <Button variant={installed ? 'secondary' : 'primary'} isDisabled={installed} onPress={add}>
-        {installed ? <Glyph name="check" size={14} weight="bold" /> : null}
-        <Button.Label>{installed ? 'Added' : 'Add program'}</Button.Label>
-      </Button>
+      {/* Tonal: a page of these stacked shouldn't be a wall of orange. */}
+      <Tap
+        disabled={installed}
+        onPress={add}
+        className={`h-11 flex-row items-center justify-center gap-1.5 rounded-full ${installed ? 'bg-default' : 'bg-accent/15'}`}
+      >
+        <Glyph name={installed ? 'check' : 'add'} size={14} tone={installed ? 'muted' : 'accent'} weight="bold" />
+        <Text className={`text-body font-semibold ${installed ? 'text-muted' : 'text-accent'}`}>{installed ? 'Added' : 'Add program'}</Text>
+      </Tap>
     </Animated.View>
   );
 }

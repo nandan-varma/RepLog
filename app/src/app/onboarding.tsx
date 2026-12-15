@@ -27,7 +27,9 @@ export default function Onboarding() {
     if (program) await installProgram(program);
     if (health) await connectHealth();
     haptic.success();
-    await updateSettings({ unit: usesPounds ? 'lb' : 'kg', health, onboarded: true });
+    // The plan's schedule ("3 days a week", "3–6 days…") sets the weekly ring's goal on Today.
+    const days = Number(PROGRAMS.find((p) => p.id === program)?.schedule.match(/\d/)?.[0]);
+    await updateSettings({ unit: usesPounds ? 'lb' : 'kg', health, onboarded: true, ...(days ? { weeklyGoal: days } : {}) });
   };
 
   const steps: { glyph: GlyphName; title: string; body: string; content?: ReactNode; actions: ReactNode }[] = [
@@ -62,7 +64,14 @@ export default function Onboarding() {
     {
       glyph: 'heart',
       title: 'Apple Health',
-      body: 'Save workouts to Health and use the body weight you already track there.',
+      body: 'Keep one record of your training and weight.',
+      content: (
+        <View className="gap-4">
+          <Feature glyph="dumbbell" text="Workouts save to Health" />
+          <Feature glyph="scale" text="Body weight comes from Health" />
+          <Feature glyph="lock" text="Nothing leaves your phone" />
+        </View>
+      ),
       actions: (
         <View className="gap-2">
           <Primary label="Connect" onPress={() => finish(true)} disabled={busy} />
@@ -78,7 +87,8 @@ export default function Onboarding() {
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 12 }}>
       <Animated.View key={step} entering={enterStep} exiting={FadeOutLeft.duration(140)} className="flex-1">
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="grow gap-7 px-6 pb-6">
+        <ScrollView showsVerticalScrollIndicator={false} // Centred in the space above the buttons, so short steps don't leave a void in the middle.
+          contentContainerClassName="grow justify-center gap-7 px-6 pb-6">
           <View className="h-20 w-20 items-center justify-center rounded-3xl bg-accent">
             <Glyph name={s.glyph} size={38} tone="accent-foreground" bounce={step} />
           </View>

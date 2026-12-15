@@ -30,6 +30,7 @@ export default function History() {
       keyExtractor={(r) => r.key}
       getItemType={(r) => r.type}
       estimatedItemSize={92}
+      recycleItems
       contentInsetAdjustmentBehavior="automatic"
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 80 }}
