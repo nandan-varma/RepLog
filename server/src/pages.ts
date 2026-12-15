@@ -53,6 +53,6 @@ export const privacyPage = () =>
     <h2>AI features</h2>
     <p>When you chat with the coach, your messages, your name, units and today’s date, plus only the workout details the coach looks up to answer you (for example your recent workouts or one exercise’s history), are sent to our server, which runs on Cloudflare. There they are processed by an AI model on Cloudflare Workers AI to generate a response. We do not store this data beyond processing the request. Cloudflare states that it does not use content processed by Workers AI to train AI models.</p>
     <h2>Contact</h2>
-    <p>Questions: nandanvarma.me@gmail.com</p>
+    <p>Questions: contact@nandan.fyi</p>
   `,
   );
