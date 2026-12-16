@@ -1,4 +1,5 @@
 import * as HealthKit from '@kingstinct/react-native-healthkit';
+import { AuthorizationRequestStatus, AuthorizationStatus } from '@kingstinct/react-native-healthkit';
 import { eq } from 'drizzle-orm';
 
 import { db } from '@/db';
@@ -33,6 +34,8 @@ export async function connectHealth() {
 
 export async function saveWorkoutToHealth(start: Date, end: Date) {
   if (!healthSupported || (await isDemo())) return;
+  // Without write access (not asked or denied) skip silently; the workout is saved locally either way.
+  if (HealthKit.authorizationStatusFor('HKWorkoutTypeIdentifier') !== AuthorizationStatus.sharingAuthorized) return;
   await HealthKit.saveWorkoutSample(HealthKit.WorkoutActivityType.traditionalStrengthTraining, [], start, end);
 }
 
@@ -49,8 +52,17 @@ export async function getBodyWeights(limit = 90): Promise<BodyWeight[]> {
       .map(([ms, kg]) => ({ date: new Date(ms), kg }));
   }
   if (!healthSupported) return [];
-  const samples = await HealthKit.queryQuantitySamples(BODY_MASS, { limit, unit: 'kg', ascending: false });
-  return samples.map((s) => ({ date: new Date(s.startDate), kg: s.quantity }));
+  try {
+    // HealthKit throws "Authorization not determined" if the permission sheet was never shown, so check first.
+    const status = await HealthKit.getRequestStatusForAuthorization({ toShare: ['HKWorkoutTypeIdentifier', BODY_MASS], toRead: [BODY_MASS] });
+    if (status === AuthorizationRequestStatus.shouldRequest) return [];
+    const samples = await HealthKit.queryQuantitySamples(BODY_MASS, { limit, unit: 'kg', ascending: false });
+    return samples.map((s) => ({ date: new Date(s.startDate), kg: s.quantity }));
+  } catch (error) {
+    // Health data is optional: a denied/revoked permission or locked store means no readings, never a crash.
+    console.warn('Could not read body weight from Apple Health', error);
+    return [];
+  }
 }
 
 export async function saveBodyWeight(kg: number, date = new Date()) {
@@ -61,5 +73,8 @@ export async function saveBodyWeight(kg: number, date = new Date()) {
   }
   if (!healthSupported) throw new Error('Apple Health is not available on this device');
   await connectHealth();
+  if (HealthKit.authorizationStatusFor(BODY_MASS) !== AuthorizationStatus.sharingAuthorized) {
+    throw new Error('Allow RepLog to save to Apple Health in Settings > Health > Data Access & Devices.');
+  }
   await HealthKit.saveQuantitySample(BODY_MASS, 'kg', kg, date, date);
 }

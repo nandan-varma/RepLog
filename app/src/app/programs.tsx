@@ -1,43 +1,57 @@
 import { openBrowserAsync } from 'expo-web-browser';
 import { useToast } from 'heroui-native';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { Glyph } from '@/components/glyph';
 import { MuscleMap } from '@/components/muscle-map';
-import { Screen, Tap } from '@/components/ui';
+import { Bone } from '@/components/skeleton';
+import { ActionButton, Screen, Tap } from '@/components/ui';
 import { PROGRAMS, type Program, type ProgramEntry } from '@/data/programs';
+import { db } from '@/db';
 import { installProgram } from '@/db/actions';
 import { useLive } from '@/db/live';
-import { listRoutines } from '@/db/queries';
+import { routines } from '@/db/schema';
 import { useCatalog } from '@/lib/catalog';
 import { capitalize } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { formatSeconds, isTimed } from '@/lib/measure';
 import { enterAt } from '@/lib/motion';
 
+/** Errors here show a recovery screen in place, not a blank app. */
+export { RouteErrorBoundary as ErrorBoundary } from '@/components/error-screen';
+
 export default function Programs() {
-  const routines = useLive(listRoutines, []);
-  const installed = new Set(routines?.map((r) => r.folder));
+  const folders = useLive(() => db.selectDistinct({ folder: routines.folder }).from(routines), [], ['routines']);
+  const installed = new Set(folders?.map((r) => r.folder));
   return (
     <Screen contentContainerClassName="gap-4">
       {PROGRAMS.map((p, i) => (
-        <ProgramCard key={p.id} program={p} index={i} installed={installed.has(p.name)} />
+        <ProgramCard key={p.id} program={p} index={i} installed={folders && installed.has(p.name)} />
       ))}
     </Screen>
   );
 }
 
-function ProgramCard({ program, index, installed }: { program: Program; index: number; installed: boolean }) {
+function ProgramCard({ program, index, installed }: { program: Program; index: number; installed: boolean | undefined }) {
   const { get } = useCatalog();
   const { toast } = useToast();
   const muscles: Record<string, number> = {};
   for (const day of program.days) for (const [id] of day.exercises) for (const m of get(id).primaryMuscles) muscles[m] = Math.min(3, (muscles[m] ?? 0) + 1);
 
+  const [adding, setAdding] = useState(false);
   const add = async () => {
-    await installProgram(program.id);
-    haptic.success();
-    toast.show({ variant: 'success', label: `${program.name} added`, description: 'Find it on the Train tab.' });
+    setAdding(true);
+    try {
+      await installProgram(program.id);
+      haptic.success();
+      toast.show({ variant: 'success', label: `${program.name} added`, description: 'Find it on the Train tab.' });
+    } catch (e) {
+      haptic.error();
+      toast.show({ variant: 'danger', label: `Couldn't add ${program.name}`, description: (e as Error).message });
+    } finally {
+      setAdding(false);
+    }
   };
 
   return (
@@ -45,7 +59,7 @@ function ProgramCard({ program, index, installed }: { program: Program; index: n
       <View className="flex-row gap-3">
         <View className="min-w-0 flex-1 gap-1">
           <Text className="text-title3 font-bold text-foreground">{program.name}</Text>
-          <Text className="text-subhead leading-5 text-muted">{program.summary}</Text>
+          <Text className="text-subhead text-muted">{program.summary}</Text>
           <View className="flex-row flex-wrap gap-1.5 pt-1">
             <Tag>{program.schedule}</Tag>
             <Tag>{capitalize(program.goal)}</Tag>
@@ -59,25 +73,28 @@ function ProgramCard({ program, index, installed }: { program: Program; index: n
       {program.days.map((day) => (
         <View key={day.name} className="gap-0.5">
           <Text className="text-subhead font-semibold text-foreground">{day.name}</Text>
-          <Text className="text-subhead leading-5 text-muted">{describeDay(day.exercises, get)}</Text>
+          <Text className="text-subhead text-muted">{describeDay(day.exercises, get)}</Text>
         </View>
       ))}
-      <Text className="text-subhead leading-5 text-muted">
+      <Text className="text-subhead text-muted">
         <Text className="font-semibold text-foreground">Progression: </Text>
         {program.progression}
       </Text>
-      <Tap onPress={() => openBrowserAsync(program.source)} className="self-start">
+      <Tap label={`Source for ${program.name}`} onPress={() => openBrowserAsync(program.source)} className="min-h-11 justify-center self-start px-2">
         <Text className="text-footnote font-medium text-accent">Source</Text>
       </Tap>
-      {/* Tonal: a page of these stacked shouldn't be a wall of orange. */}
-      <Tap
-        disabled={installed}
-        onPress={add}
-        className={`h-11 flex-row items-center justify-center gap-1.5 rounded-full ${installed ? 'bg-default' : 'bg-accent/15'}`}
-      >
-        <Glyph name={installed ? 'check' : 'add'} size={14} tone={installed ? 'muted' : 'accent'} weight="bold" />
-        <Text className={`text-body font-semibold ${installed ? 'text-muted' : 'text-accent'}`}>{installed ? 'Added' : 'Add program'}</Text>
-      </Tap>
+      {installed === undefined ? (
+        <View accessible accessibilityRole="progressbar" accessibilityLabel="Checking if program is installed">
+          <Bone className="h-11 rounded-full" />
+        </View>
+      ) : (
+        <ActionButton
+          glyph={installed ? 'check' : 'add'}
+          label={installed ? 'Added' : adding ? 'Adding…' : 'Add program'}
+          disabled={installed || adding}
+          onPress={add}
+        />
+      )}
     </Animated.View>
   );
 }

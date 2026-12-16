@@ -1,15 +1,18 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { begin } from '@/components/cards';
 import { TrendChart } from '@/components/charts';
 import { ExerciseDemo } from '@/components/exercise-thumb';
+import { HeaderActions } from '@/components/header-actions';
 import { Glyph } from '@/components/glyph';
 import { exerciseMuscles, MuscleMap } from '@/components/muscle-map';
 import { Line, Pending, Panel } from '@/components/skeleton';
-import { Screen, Section, Stat } from '@/components/ui';
+import { ActionButton, Empty, Screen, Section, Stat } from '@/components/ui';
+import { startWorkout } from '@/db/actions';
 import { useLive } from '@/db/live';
-import { type ExerciseSet, getExerciseSets } from '@/db/queries';
+import { type ExerciseSet, getActiveWorkout, getExerciseSets } from '@/db/queries';
 import { equipmentLabel, muscleLabel } from '@/data/exercise-names';
 import { isCustom, useCatalog } from '@/lib/catalog';
 import { capitalize, formatDay } from '@/lib/format';
@@ -17,6 +20,10 @@ import { isTimed, formatSeconds } from '@/lib/measure';
 import { enter, enterAt } from '@/lib/motion';
 import { useSettings } from '@/lib/settings';
 import { formatNumber, formatSet, formatWeight, oneRepMax, toDisplay } from '@/lib/units';
+import { dismiss } from '@/lib/navigation';
+
+/** Errors here show a recovery screen in place, not a blank app. */
+export { RouteErrorBoundary as ErrorBoundary } from '@/components/error-screen';
 
 interface Session {
   workoutId: number;
@@ -55,8 +62,10 @@ function analyse(rows: ExerciseSet[], timed: boolean) {
 
 export default function ExerciseScreen() {
   const { id, overModal } = useLocalSearchParams<{ id: string; overModal?: string }>();
-  const exercise = useCatalog().get(id);
-  const rows = useLive(() => getExerciseSets(id), [id]);
+  const catalog = useCatalog();
+  const exercise = catalog.get(id);
+  const rows = useLive(() => getExerciseSets(id), [id], ['sets', 'workout_exercises', 'workouts']);
+  const active = useLive(getActiveWorkout, [], ['sets', 'workout_exercises', 'workouts']);
   const { unit } = useSettings();
   const timed = isTimed(exercise);
   const stats = analyse(rows ?? [], timed);
@@ -66,20 +75,27 @@ export default function ExerciseScreen() {
   const ask = () =>
     router.push({ pathname: '/coach', params: { prompt: `Give me form cues and a progression tip for ${exercise.name}.` } });
 
+  const missing = rows?.length === 0 && !catalog.all.some((entry) => entry.id === id);
+
+  if (missing) {
+    return (
+      <Screen>
+        <Empty glyph="dumbbell" title="Exercise not found" body="It may have been removed from the catalog.">
+          <View className="self-stretch"><ActionButton label="Go back" onPress={dismiss} /></View>
+        </Empty>
+      </Screen>
+    );
+  }
+
   return (
     <>
-      <Stack.Screen options={{ title: '' }} />
-      {overModal ? (
-        <Stack.Toolbar placement="left">
-          <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.back()} />
-        </Stack.Toolbar>
-      ) : null}
-      <Stack.Toolbar placement="right">
-        {isCustom(id) ? (
-          <Stack.Toolbar.Button icon="pencil" accessibilityLabel="Edit" onPress={() => router.push({ pathname: '/exercise/edit', params: { id } })} />
-        ) : null}
-        <Stack.Toolbar.Button icon="sparkles" accessibilityLabel="Ask the coach" onPress={ask} />
-      </Stack.Toolbar>
+      <HeaderActions
+        left={overModal ? [{ label: 'Close', icon: 'xmark', onPress: dismiss }] : undefined}
+        right={[
+          ...(isCustom(id) ? [{ label: 'Edit', icon: 'pencil' as const, disabled: rows === undefined, onPress: () => router.push({ pathname: '/exercise/edit', params: { id } }) }] : []),
+          { label: 'Ask coach', icon: 'sparkles', disabled: rows === undefined, onPress: ask },
+        ]}
+      />
       <Screen contentContainerClassName="gap-6">
         <Animated.View entering={enter} className="gap-3">
           <ExerciseDemo exercise={exercise} />
@@ -121,6 +137,20 @@ export default function ExerciseScreen() {
           </Pending>
         ) : null}
 
+        {rows?.length === 0 ? (
+          <View className="rounded-3xl bg-surface">
+            <Empty glyph="trophy" title="No records yet" body="Log a set of this exercise to see records.">
+              <View className="self-stretch">
+                <ActionButton
+                  label={active ? 'Open workout' : 'Start workout'}
+                  disabled={active === undefined}
+                  onPress={() => active ? router.navigate('/workout/active') : begin(() => startWorkout('Workout', [{ exerciseId: id }]))}
+                />
+              </View>
+            </Empty>
+          </View>
+        ) : null}
+
         {stats.list.length ? (
           <Section title="Records">
             <View className="flex-row flex-wrap gap-3">
@@ -159,7 +189,7 @@ export default function ExerciseScreen() {
                     </View>
                   ) : null}
                 </View>
-                <Text className="min-w-0 flex-1 text-subhead leading-6 text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
+                <Text className="min-w-0 flex-1 text-subhead text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
                   {s.sets.map((r) => formatSet(r.weight, r.reps, unit, timed ? r.seconds : null)).join('   ')}
                 </Text>
               </Animated.View>
@@ -175,7 +205,7 @@ export default function ExerciseScreen() {
                   <View className="h-6 w-6 items-center justify-center rounded-full bg-accent/15">
                     <Text className="text-footnote font-bold text-accent">{i + 1}</Text>
                   </View>
-                  <Text className="min-w-0 flex-1 text-subhead leading-6 text-foreground">{step}</Text>
+                  <Text className="min-w-0 flex-1 text-subhead text-foreground">{step}</Text>
                 </View>
               ))}
             </View>

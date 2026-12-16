@@ -9,7 +9,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { Uniwind, useUniwind } from 'uniwind';
 
-import { db } from '@/db';
+import { ErrorScreen, RouteErrorBoundary } from '@/components/error-screen';
+import { db, dbOpenError } from '@/db';
 import { useLive } from '@/db/live';
 import { CatalogProvider } from '@/lib/catalog';
 import { setHapticsEnabled } from '@/lib/haptics';
@@ -19,9 +20,18 @@ import migrations from '../../drizzle/migrations';
 
 SplashScreen.preventAutoHideAsync();
 
+/** Any render error below the root shows a recovery screen instead of a blank app. */
+export const ErrorBoundary = RouteErrorBoundary;
+
 export default function RootLayout() {
+  if (dbOpenError) return <ErrorScreen error={dbOpenError} title="RepLog couldn't open your data" />;
+  return <Database />;
+}
+
+function Database() {
   const migration = useMigrations(db, migrations);
-  if (migration.error) throw migration.error;
+  // A failed migration can't be retried in place; the error screen offers a restart.
+  if (migration.error) return <ErrorScreen error={migration.error} title="RepLog couldn't open your data" />;
   if (!migration.success) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -77,12 +87,11 @@ function Navigation({ onboarded }: { onboarded: boolean }) {
           contentStyle: { backgroundColor: background },
         }}
       >
-        {/* Unguarded so the dev-only demo seeder works mid-onboarding and survives its own erase. */}
-        <Stack.Screen name="demo" options={{ headerShown: false }} />
-        <Stack.Protected guard={!onboarded}>
+        {/* Explicit redirects: without them a failing guard opens the first available screen, which once was the dev-only demo route and left fresh installs blank. */}
+        <Stack.Protected guard={!onboarded} redirectTo="(tabs)">
           <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
         </Stack.Protected>
-        <Stack.Protected guard={onboarded}>
+        <Stack.Protected guard={onboarded} redirectTo="onboarding">
           <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen
             name="workout/[id]"
@@ -118,6 +127,8 @@ function Navigation({ onboarded }: { onboarded: boolean }) {
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="credits" options={{ title: 'Credits' }} />
         </Stack.Protected>
+        {/* Unguarded so the dev-only demo seeder works mid-onboarding and survives its own erase. Last, so it's never a fallback. */}
+        <Stack.Screen name="demo" options={{ headerShown: false }} />
       </Stack>
     </ThemeProvider>
   );

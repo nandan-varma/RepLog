@@ -1,5 +1,5 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Button, Menu } from 'heroui-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Menu, useToast } from 'heroui-native';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -7,45 +7,60 @@ import Animated from 'react-native-reanimated';
 import { begin } from '@/components/cards';
 import { ExerciseThumb } from '@/components/exercise-thumb';
 import { Glyph } from '@/components/glyph';
+import { HeaderActions } from '@/components/header-actions';
 import { MuscleMap } from '@/components/muscle-map';
 import { Bone, Line, Panel, SkeletonScreen } from '@/components/skeleton';
 import { Stepper } from '@/components/stepper';
-import { ActionPill, Empty, Screen, Tap } from '@/components/ui';
+import { ActionButton, Empty, Screen } from '@/components/ui';
 import { createRoutine, deleteRoutine, duplicateRoutine, removeRoutineExercise, startRoutine, updateRoutine, updateRoutineExercise } from '@/db/actions';
 import { useLive } from '@/db/live';
 import { getActiveWorkout, getRoutine, type Routine } from '@/db/queries';
 import { useCatalog } from '@/lib/catalog';
 import { formatRest } from '@/lib/format';
+import { haptic } from '@/lib/haptics';
 import { isTimed } from '@/lib/measure';
-import { enterAt, layout } from '@/lib/motion';
+import { enter, enterAt, layout } from '@/lib/motion';
+import { dismiss } from '@/lib/navigation';
+
+/** Errors here show a recovery screen in place, not a blank app. */
+export { RouteErrorBoundary as ErrorBoundary } from '@/components/error-screen';
 
 export default function RoutineScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const creating = useRef(false);
+  const [createError, setCreateError] = useState<Error>();
 
   useEffect(() => {
     if (id !== 'new' || creating.current) return;
     creating.current = true;
-    createRoutine({ name: 'New routine', exercises: [] }).then((newId) =>
-      router.replace({ pathname: '/routine/[id]', params: { id: newId } }),
-    );
+    createRoutine({ name: 'New routine', exercises: [] })
+      .then((newId) => router.replace({ pathname: '/routine/[id]', params: { id: newId } }))
+      .catch(setCreateError);
   }, [id]);
 
   // 'new' stays "loading" (undefined) until the replace above lands on the created routine; a missing one is null.
-  const routine = useLive(() => (id === 'new' ? Promise.resolve(undefined) : getRoutine(Number(id))), [id]);
-  const active = useLive(getActiveWorkout, []);
-  if (routine === null) return <Empty glyph="book" title="Routine not found" />;
+  const routine = useLive(() => (id === 'new' ? Promise.resolve(undefined) : getRoutine(Number(id))), [id], ['routines', 'routine_exercises']);
+  const active = useLive(getActiveWorkout, [], ['workouts', 'workout_exercises', 'sets']);
+  // Thrown in render so the route's error screen shows instead of an endless skeleton.
+  if (createError) throw createError;
+  if (routine === null) {
+    return (
+      <Screen>
+        <Empty glyph="book" title="Routine not found" body="This routine may have been deleted.">
+          <View className="self-stretch"><ActionButton label="Go back" onPress={dismiss} /></View>
+        </Empty>
+      </Screen>
+    );
+  }
   if (!routine) {
     return (
       <>
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button icon="ellipsis" accessibilityLabel="More" disabled />
-        </Stack.Toolbar>
+        <HeaderActions right={[{ label: 'More', items: [], disabled: true }]} />
         <RoutineSkeleton />
       </>
     );
   }
-  return <Editor routine={routine} busy={!!active} />;
+  return <Editor key={routine.id} routine={routine} availability={active === undefined ? 'loading' : active ? 'busy' : 'ready'} />;
 }
 
 /** Mirrors the editor: name and description, muscle map, exercise cards. */
@@ -77,63 +92,77 @@ function RoutineSkeleton() {
   );
 }
 
-function Editor({ routine, busy }: { routine: Routine; busy: boolean }) {
+function Editor({ routine, availability }: { routine: Routine; availability: 'loading' | 'busy' | 'ready' }) {
   const { get } = useCatalog();
+  const { toast } = useToast();
   const [name, setName] = useState(routine.name);
   const [notes, setNotes] = useState(routine.notes);
   const muscles: Record<string, number> = {};
   for (const e of routine.exercises) for (const m of get(e.exerciseId).primaryMuscles) muscles[m] = Math.min(3, (muscles[m] ?? 0) + 1);
 
+  const run = (label: string, action: () => Promise<unknown>, done?: () => void) => async () => {
+    try {
+      await action();
+      haptic.success();
+      toast.show({ variant: 'success', label });
+      done?.();
+    } catch (e) {
+      haptic.error();
+      toast.show({ variant: 'danger', label: 'Couldn’t update routine', description: (e as Error).message });
+    }
+  };
+
+  const addExercises = () => router.push({ pathname: '/picker', params: { mode: 'routine', target: String(routine.id) } });
   const remove = () =>
     Alert.alert(`Delete “${routine.name}”?`, undefined, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: async () => {
-          await deleteRoutine(routine.id);
-          router.back();
-        },
+        onPress: run('Routine deleted', () => deleteRoutine(routine.id), dismiss),
       },
     ]);
 
   return (
     <>
-      <Stack.Screen options={{ title: '' }} />
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More">
-          <Stack.Toolbar.MenuAction icon="arrow.up.arrow.down" onPress={() => router.push({ pathname: '/reorder', params: { routine: String(routine.id) } })}>
-            Reorder
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="plus.square.on.square" onPress={() => duplicateRoutine(routine.id).then(() => router.back())}>
-            Duplicate
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="trash" destructive onPress={remove}>
-            Delete routine
-          </Stack.Toolbar.MenuAction>
-        </Stack.Toolbar.Menu>
-      </Stack.Toolbar>
+      <HeaderActions right={[{
+        label: 'More',
+        items: [
+          { label: 'Reorder', icon: 'arrow.up.arrow.down', onPress: () => router.push({ pathname: '/reorder', params: { routine: String(routine.id) } }) },
+          { label: 'Duplicate', icon: 'plus.square.on.square', onPress: run('Routine duplicated', () => duplicateRoutine(routine.id), dismiss) },
+          { label: 'Delete routine', icon: 'trash', destructive: true, onPress: remove },
+        ],
+      }]} />
       <Screen automaticallyAdjustKeyboardInsets contentContainerClassName="gap-5">
-        <View className="gap-1">
+        <Animated.View entering={enter} className="gap-1">
           {routine.folder ? <Text className="text-subhead font-semibold uppercase tracking-wide text-accent">{routine.folder}</Text> : null}
           <TextInput
             value={name}
             onChangeText={setName}
-            onEndEditing={() => name.trim() && updateRoutine(routine.id, { name: name.trim() })}
+            onEndEditing={() => {
+              const next = name.trim();
+              setName(next || routine.name);
+              if (next && next !== routine.name) void run('Routine renamed', () => updateRoutine(routine.id, { name: next }))();
+            }}
             selectTextOnFocus={routine.name === 'New routine'}
-            className="text-title1 font-bold text-foreground"
+            className="min-h-11 text-title1 font-bold text-foreground"
             accessibilityLabel="Routine name"
           />
           <TextInput
             value={notes}
             onChangeText={setNotes}
-            onEndEditing={() => updateRoutine(routine.id, { notes: notes.trim() })}
+            onEndEditing={() => {
+              const next = notes.trim();
+              setNotes(next);
+              if (next !== routine.notes) void run('Description saved', () => updateRoutine(routine.id, { notes: next }))();
+            }}
+            accessibilityLabel="Routine description"
             placeholder="Add a description"
             multiline
-            className="text-body text-muted"
+            className="min-h-11 text-body text-muted"
             placeholderTextColorClassName="accent-muted"
           />
-        </View>
+        </Animated.View>
 
         {routine.exercises.length ? (
           <View className="rounded-3xl bg-surface py-2">
@@ -147,14 +176,14 @@ function Editor({ routine, busy }: { routine: Routine; busy: boolean }) {
             return (
               <Animated.View key={item.id} entering={enterAt(i)} layout={layout} className="gap-3 rounded-3xl bg-surface p-3">
                 <View className="flex-row items-center gap-3">
-                  <Pressable onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: item.exerciseId } })}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`View ${exercise.name}`} onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: item.exerciseId } })}>
                     <ExerciseThumb exercise={exercise} size={44} />
                   </Pressable>
                   <Text className="min-w-0 flex-1 text-body font-semibold text-foreground" numberOfLines={2}>
                     {exercise.name}
                   </Text>
                   <Menu>
-                    <Menu.Trigger accessibilityLabel="Options" className="h-9 w-9 items-center justify-center rounded-full bg-default">
+                    <Menu.Trigger accessibilityRole="button" accessibilityLabel={`Options for ${exercise.name}`} className="h-11 w-11 items-center justify-center rounded-full bg-default">
                       <Glyph name="more" size={16} />
                     </Menu.Trigger>
                     <Menu.Portal>
@@ -162,12 +191,15 @@ function Editor({ routine, busy }: { routine: Routine; busy: boolean }) {
                       <Menu.Content presentation="popover" width={220} placement="bottom" align="end">
                         <Menu.Label>Rest after</Menu.Label>
                         {[null, 60, 90, 120, 180].map((s) => (
-                          <Menu.Item key={String(s)} isSelected={item.restSeconds === s} onPress={() => updateRoutineExercise(item.id, { restSeconds: s })}>
+                          <Menu.Item key={String(s)} isSelected={item.restSeconds === s} onPress={run('Rest time updated', () => updateRoutineExercise(item.id, { restSeconds: s }))}>
                             <Menu.ItemIndicator />
                             <Menu.ItemTitle>{s == null ? 'Default' : formatRest(s)}</Menu.ItemTitle>
                           </Menu.Item>
                         ))}
-                        <Menu.Item variant="danger" onPress={() => removeRoutineExercise(item.id)}>
+                        <Menu.Item variant="danger" onPress={() => Alert.alert(`Remove “${exercise.name}”?`, 'This removes it from the routine. Past workouts keep their sets.', [
+                          { text: 'Cancel', style: 'cancel' },
+                          { text: 'Remove', style: 'destructive', onPress: run('Exercise removed', () => removeRoutineExercise(item.id)) },
+                        ])}>
                           <Menu.ItemTitle>Remove</Menu.ItemTitle>
                         </Menu.Item>
                       </Menu.Content>
@@ -201,19 +233,16 @@ function Editor({ routine, busy }: { routine: Routine; busy: boolean }) {
           })}
         </View>
 
-        {routine.exercises.length ? null : <Empty glyph="list" title="No exercises yet" body="Add the exercises this routine should include." />}
-
-        <View className="gap-2">
-          <Button size="lg" variant="secondary" onPress={() => router.push({ pathname: '/picker', params: { mode: 'routine', target: String(routine.id) } })}>
-            <Glyph name="add" size={16} weight="bold" />
-            <Button.Label>Add exercises</Button.Label>
-          </Button>
-          {routine.exercises.length ? (
-            <Tap disabled={busy} onPress={() => begin(() => startRoutine(routine.id))} className="rounded-full">
-              <ActionPill glyph="play" label={busy ? 'A workout is in progress' : 'Start workout'} disabled={busy} />
-            </Tap>
-          ) : null}
-        </View>
+        {routine.exercises.length ? (
+          <View className="gap-2">
+            <ActionButton glyph="add" label="Add exercises" onPress={addExercises} />
+            <ActionButton glyph="play" label={availability === 'busy' ? 'A workout is in progress' : 'Start workout'} disabled={availability !== 'ready'} onPress={() => begin(() => startRoutine(routine.id))} />
+          </View>
+        ) : (
+          <Empty glyph="list" title="No exercises yet" body="Add the exercises this routine should include.">
+            <View className="self-stretch"><ActionButton glyph="add" label="Add exercises" onPress={addExercises} /></View>
+          </Empty>
+        )}
       </Screen>
     </>
   );

@@ -16,20 +16,21 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const R = 18;
 const C = 2 * Math.PI * R;
 
-/** Floating rest timer: a draining ring, the countdown and quick adjustments. */
+/** Rest timer below the scrollable workout: a draining ring, the countdown and quick adjustments. */
 export function RestBar({ workoutId, endsAt, total }: { workoutId: number; endsAt: Date; total: number }) {
   const now = useNow(250);
   const [accent, track] = useThemeColor(['accent', 'default']);
-  const remainingMs = endsAt.getTime() - now;
+  const end = endsAt.getTime();
+  const remainingMs = end - now;
   const finished = remainingMs <= 0;
   const progress = useSharedValue(Math.min(1, Math.max(0, remainingMs / (total * 1000))));
 
   useEffect(() => {
-    const left = endsAt.getTime() - Date.now();
+    const left = end - Date.now();
     progress.set(Math.min(1, Math.max(0, left / (total * 1000))));
     // The ring is a clock, not decoration: it must drain even with Reduce Motion on.
     progress.set(withTiming(0, { duration: Math.max(0, left), easing: Easing.linear, reduceMotion: ReduceMotion.Never }));
-  }, [endsAt, total, progress]);
+  }, [end, total, progress]);
 
   useEffect(() => {
     if (!finished) return;
@@ -46,25 +47,25 @@ export function RestBar({ workoutId, endsAt, total }: { workoutId: number; endsA
       entering={FadeInDown.springify().damping(SPRING.damping).stiffness(SPRING.stiffness)}
       exiting={FadeOutDown.duration(160)}
       pointerEvents="box-none"
-      className="absolute inset-x-4 bottom-8"
+      className="mx-4 pb-2"
     >
-      <View className="flex-row items-center gap-3 rounded-full bg-overlay py-2 pl-2 pr-2 shadow-xl">
+      <View className="flex-row items-center gap-2 rounded-full bg-overlay p-2 shadow-xl">
         <Svg width={44} height={44} viewBox="0 0 44 44" style={{ transform: [{ rotate: '-90deg' }] }}>
           <Circle cx={22} cy={22} r={R} stroke={track} strokeWidth={4} fill="none" />
           <AnimatedCircle cx={22} cy={22} r={R} stroke={accent} strokeWidth={4} fill="none" strokeLinecap="round" strokeDasharray={C} animatedProps={ring} />
         </Svg>
         <View className="min-w-0 flex-1">
           <Text className="text-caption2 font-semibold uppercase tracking-wide text-muted">Rest</Text>
-          <Ticker value={formatClock(Math.ceil(remainingMs / 1000))} className="text-title2 font-bold text-foreground" />
+          <Ticker value={formatClock(Math.ceil(remainingMs / 1000))} className="text-title2 font-bold text-accent" />
         </View>
-        <Button size="sm" variant="secondary" accessibilityLabel="15 seconds less" onPress={() => { haptic.tap(); adjustRest(workoutId, -15); }}>
-          <Button.Label>−15</Button.Label>
+        <Button size="sm" variant="secondary" className="h-11 min-w-11 px-2" accessibilityLabel="15 seconds less" onPress={() => { haptic.tap(); adjustRest(workoutId, -15); }}>
+          <Button.Label className="text-accent">−15</Button.Label>
         </Button>
-        <Button size="sm" variant="secondary" accessibilityLabel="15 seconds more" onPress={() => { haptic.tap(); adjustRest(workoutId, 15); }}>
-          <Button.Label>+15</Button.Label>
+        <Button size="sm" variant="secondary" className="h-11 min-w-11 px-2" accessibilityLabel="15 seconds more" onPress={() => { haptic.tap(); adjustRest(workoutId, 15); }}>
+          <Button.Label className="text-accent">+15</Button.Label>
         </Button>
-        <Button size="sm" onPress={() => { haptic.light(); setRest(workoutId, null); }}>
-          <Button.Label>Skip</Button.Label>
+        <Button size="sm" variant="secondary" className="h-11 min-w-11 border border-accent bg-accent/12 px-2" accessibilityLabel="Skip rest" onPress={() => { haptic.light(); setRest(workoutId, null); }}>
+          <Button.Label className="text-accent">Skip</Button.Label>
         </Button>
       </View>
     </Animated.View>

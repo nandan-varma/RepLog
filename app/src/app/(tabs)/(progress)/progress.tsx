@@ -11,32 +11,47 @@ import { MuscleMap } from '@/components/muscle-map';
 import { Line, Panel, SkeletonScreen, WorkoutRowBone } from '@/components/skeleton';
 import { Ticker } from '@/components/ticker';
 import { TopFade } from '@/components/top-bar';
-import { Empty, Screen, Section, Tap } from '@/components/ui';
+import { ActionButton, Empty, Screen, Section, Stat, Tap } from '@/components/ui';
 import { useLive } from '@/db/live';
 import { listWorkouts } from '@/db/queries';
 import { muscleLabel } from '@/data/exercise-names';
+import { useBodyWeightSummary } from '@/lib/body-weight';
 import { useCatalog } from '@/lib/catalog';
-import { formatDay } from '@/lib/format';
-import { getBodyWeights, healthSupported } from '@/lib/health';
+import { useCurrentHour } from '@/lib/current-hour';
+import { formatDay, startOfDay } from '@/lib/format';
+import { haptic } from '@/lib/haptics';
+import { healthSupported } from '@/lib/health';
 import { enter } from '@/lib/motion';
 import { useSettings } from '@/lib/settings';
-import { useWeightVersion } from '@/lib/weight-events';
 import { computeStats } from '@/lib/stats';
 import { formatCompact, formatNumber, toDisplay } from '@/lib/units';
 
+const workoutTables = ['workouts', 'workout_exercises', 'sets'];
+
 export default function ProgressScreen() {
   const catalog = useCatalog();
-  const { unit, health } = useSettings();
-  const weightVersion = useWeightVersion();
-  const stats = useLive(() => computeStats(catalog.get), [catalog]);
-  const recent = useLive(() => listWorkouts(3), []);
-  const weights = useLive(() => (health ? getBodyWeights(60) : Promise.resolve([])), [health, weightVersion]);
+  const { unit, health, demo } = useSettings();
+  const showWeight = health && (demo || healthSupported);
+  const hour = useCurrentHour();
+  const today = startOfDay(new Date(hour)).getTime();
+  const stats = useLive(() => computeStats(catalog.get), [catalog, today], workoutTables);
+  const recent = useLive(() => listWorkouts(3), [], workoutTables);
+  const weight = useBodyWeightSummary(showWeight && !!stats?.totalWorkouts, unit, hour);
 
   if (!stats || !recent) return <ProgressSkeleton />;
   if (!stats.totalWorkouts) {
     return (
       <Screen>
-        <Empty glyph="chart" title="Your progress lives here" body="Finish a workout to see your streak, records and the muscles you train." />
+        <Empty glyph="chart" title="Your progress lives here" body="Finish a workout to see your streak, records and the muscles you train.">
+          <ActionButton
+            glyph="play"
+            label="Start a workout"
+            onPress={() => {
+              haptic.tap();
+              router.navigate('/');
+            }}
+          />
+        </Empty>
       </Screen>
     );
   }
@@ -58,7 +73,7 @@ export default function ProgressScreen() {
 
       <Section title="Consistency">
         <View className="rounded-3xl bg-surface p-4">
-          <Heatmap start={stats.heatmapStart} weeks={17} days={stats.days} />
+          <Heatmap start={stats.heatmapStart} weeks={17} days={stats.days} today={today} />
         </View>
       </Section>
 
@@ -66,7 +81,7 @@ export default function ProgressScreen() {
         <View className="rounded-3xl bg-surface p-4">
           <Bars data={stats.weeklyVolume.map((w) => ({ label: w.label, value: toDisplay(w.volume, unit) }))} />
           <Text className="pt-2 text-subhead text-muted">
-            This week {formatCompact(toDisplay(stats.weeklyVolume.at(-1)!.volume, unit))} {unit}
+            This week <Text className="text-accent">{formatCompact(toDisplay(stats.weeklyVolume.at(-1)!.volume, unit))} {unit}</Text>
           </Text>
         </View>
       </Section>
@@ -79,7 +94,7 @@ export default function ProgressScreen() {
               {stats.muscles.slice(0, 6).map((m) => (
                 <Text key={m.muscle} className="text-subhead text-foreground">
                   <Text className="font-semibold">{muscleLabel(m.muscle)}</Text>
-                  <Text className="text-muted"> {m.sets} sets</Text>
+                  <Text className="text-muted"> <Text className="text-accent">{m.sets}</Text> sets</Text>
                 </Text>
               ))}
             </View>
@@ -87,25 +102,24 @@ export default function ProgressScreen() {
         </Section>
       ) : null}
 
-      {healthSupported && health ? (
+      {showWeight ? (
         <Section title="Body weight" action={{ label: 'Log', onPress: () => router.push('/weigh') }}>
           <View className="rounded-3xl bg-surface p-4">
-            {weights?.length ? (
+            {weight === undefined ? (
+              <View className="gap-1">
+                <Line size="footnote" width="30%" />
+                <Line size="title2" width="40%" />
+              </View>
+            ) : weight.latest ? (
               <View className="gap-3">
-                <View className="flex-row items-baseline gap-2">
-                  <Text className="text-title1 font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
-                    {formatNumber(toDisplay(weights[0].kg, unit))}
-                  </Text>
-                  <Text className="text-body text-muted">
-                    {unit} · {formatDay(weights[0].date)}
-                  </Text>
-                </View>
-                {weights.length > 1 ? (
-                  <TrendChart values={[...weights].reverse().map((w) => toDisplay(w.kg, unit))} height={100} format={(n) => `${formatNumber(n)} ${unit}`} />
+                <Stat label="Latest" value={formatNumber(toDisplay(weight.latest.kg, unit))} unit={unit} />
+                <Text className="text-footnote text-muted">{weight.changeLabel ?? formatDay(weight.latest.date)}</Text>
+                {weight.weights.length > 1 ? (
+                  <TrendChart values={[...weight.weights].reverse().map((w) => toDisplay(w.kg, unit))} height={100} format={(n) => `${formatNumber(n)} ${unit}`} />
                 ) : null}
               </View>
             ) : (
-              <Tap onPress={() => router.push('/weigh')} className="flex-row items-center gap-3">
+              <Tap onPress={() => router.push('/weigh')} label="Log your first weigh-in" className="min-h-11 flex-row items-center gap-3 py-2">
                 <Glyph name="scale" tone="accent" />
                 <Text className="text-body text-foreground">Log your first weigh-in</Text>
               </Tap>

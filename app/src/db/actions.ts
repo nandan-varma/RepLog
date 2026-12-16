@@ -111,14 +111,24 @@ function insertPlanned(tx: Tx, workoutId: number, planned: PlannedExercise[]) {
  */
 export async function startWorkout(name: string, plan: PlanItem[] = [], routineId?: number) {
   const planned = await prepare(plan);
-  return db.transaction((tx) => {
+  const startedAt = new Date();
+  const id = db.transaction((tx) => {
     if (tx.select({ id: workouts.id }).from(workouts).where(isNull(workouts.endedAt)).limit(1).get()) {
       throw new Error('Finish or discard the current workout first.');
     }
-    const { id } = tx.insert(workouts).values({ name, startedAt: new Date(), routineId }).returning({ id: workouts.id }).get();
+    const { id } = tx.insert(workouts).values({ name, startedAt, routineId }).returning({ id: workouts.id }).get();
     insertPlanned(tx, id, planned);
     return id;
   });
+  try {
+    const { liveActivity, accent } = await getSettings();
+    if (liveActivity) {
+      await syncRestAlerts({ endsAt: null, next: (await nextUp(id)) ?? name, liveActivity, accent: ACCENTS[accent].dark, workout: { name, startedAt } });
+    }
+  } catch (error) {
+    console.warn('Could not start the workout Live Activity', error);
+  }
+  return id;
 }
 
 export async function startRoutine(routineId: number) {
@@ -236,7 +246,9 @@ export async function setRest(workoutId: number, seconds: number | null) {
   const endsAt = seconds ? new Date(Date.now() + seconds * 1000) : null;
   await db.update(workouts).set({ restEndsAt: endsAt, restSeconds: seconds }).where(eq(workouts.id, workoutId));
   const { liveActivity, accent } = await getSettings();
-  await syncRestAlerts({ endsAt, next: endsAt ? await nextUp(workoutId) : undefined, liveActivity, accent: ACCENTS[accent].dark });
+  const [w] = await db.select({ name: workouts.name, startedAt: workouts.startedAt, endedAt: workouts.endedAt }).from(workouts).where(eq(workouts.id, workoutId));
+  const workout = w && !w.endedAt ? { name: w.name, startedAt: w.startedAt } : null;
+  await syncRestAlerts({ endsAt, next: await nextUp(workoutId), liveActivity, accent: ACCENTS[accent].dark, workout });
 }
 
 /** Moves the end of a running rest by `delta` seconds; stops it if that is already past. */
@@ -251,7 +263,13 @@ export async function adjustRest(workoutId: number, delta: number) {
     .set({ restEndsAt: endsAt, restSeconds: Math.max(w.restSeconds ?? 0, remaining) })
     .where(eq(workouts.id, workoutId));
   const { liveActivity, accent } = await getSettings();
-  await syncRestAlerts({ endsAt, next: await nextUp(workoutId), liveActivity, accent: ACCENTS[accent].dark });
+  await syncRestAlerts({
+    endsAt,
+    next: await nextUp(workoutId),
+    liveActivity,
+    accent: ACCENTS[accent].dark,
+    workout: !w.endedAt ? { name: w.name, startedAt: w.startedAt } : null,
+  });
 }
 
 // ─── Exercises in a workout ─────────────────────────────────────────────────
@@ -526,6 +544,8 @@ export async function installProgram(programId: string) {
     inputs.push({ name: day.name, folder: program.name, notes: day.notes, exercises });
   }
   db.transaction((tx) => {
+    // Checked inside the write so concurrent installs (double tap, onboarding retry, the coach) can't duplicate the plan.
+    if (tx.select({ id: routines.id }).from(routines).where(eq(routines.folder, program.name)).limit(1).get()) return;
     for (const input of inputs) writeRoutine(tx, input);
   });
 }

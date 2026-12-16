@@ -1,31 +1,26 @@
+import { useThemeColor } from 'heroui-native';
 import { Text, View } from 'react-native';
-import Animated, { Easing, FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
+import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated';
 
-/** Each new word eases in: a quick fade with a hair of upward drift. */
-const wordIn = FadeIn.duration(260).easing(Easing.out(Easing.cubic));
+type Style = 'plain' | 'bold' | 'italic' | 'code';
+type Run = { text: string; style: Style };
+type Block = { kind: 'p' | 'h' | 'li' | 'ol'; marker?: string; runs: Run[] };
 
-type Style = { bold?: boolean; italic?: boolean; code?: boolean };
-type Word = { text: string; style: Style };
-type Block = { kind: 'p' | 'h' | 'li' | 'ol'; marker?: string; words: Word[] };
-
-/** Splits inline markdown (**bold**, *italic*, `code`) into styled words. */
-function inline(text: string): Word[] {
-  const words: Word[] = [];
+/** Keeps inline formatting in runs so settled paragraphs can wrap as a single native text block. */
+function inline(text: string): Run[] {
+  const runs: Run[] = [];
   const re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
   let last = 0;
-  const push = (chunk: string, style: Style) => {
-    for (const w of chunk.split(/(\s+)/)) if (w.trim()) words.push({ text: w, style });
-  };
-  for (const m of text.matchAll(re)) {
-    push(text.slice(last, m.index), {});
-    const t = m[0];
-    if (t.startsWith('**')) push(t.slice(2, -2), { bold: true });
-    else if (t.startsWith('`')) push(t.slice(1, -1), { code: true });
-    else push(t.slice(1, -1), { italic: true });
-    last = (m.index ?? 0) + t.length;
+  for (const match of text.matchAll(re)) {
+    if (match.index > last) runs.push({ text: text.slice(last, match.index), style: 'plain' });
+    const token = match[0];
+    if (token.startsWith('**')) runs.push({ text: token.slice(2, -2), style: 'bold' });
+    else if (token.startsWith('`')) runs.push({ text: token.slice(1, -1), style: 'code' });
+    else runs.push({ text: token.slice(1, -1), style: 'italic' });
+    last = match.index + token.length;
   }
-  push(text.slice(last), {});
-  return words;
+  if (last < text.length) runs.push({ text: text.slice(last), style: 'plain' });
+  return runs;
 }
 
 export function parse(markdown: string): Block[] {
@@ -36,55 +31,82 @@ export function parse(markdown: string): Block[] {
     const heading = line.match(/^#{1,6}\s+(.*)/);
     const bullet = line.match(/^[-*•]\s+(.*)/);
     const ordered = line.match(/^(\d+)[.)]\s+(.*)/);
-    if (heading) blocks.push({ kind: 'h', words: inline(heading[1]) });
-    else if (bullet) blocks.push({ kind: 'li', marker: '•', words: inline(bullet[1]) });
-    else if (ordered) blocks.push({ kind: 'ol', marker: `${ordered[1]}.`, words: inline(ordered[2]) });
-    else blocks.push({ kind: 'p', words: inline(line) });
+    if (heading) blocks.push({ kind: 'h', runs: inline(heading[1]) });
+    else if (bullet) blocks.push({ kind: 'li', marker: '•', runs: inline(bullet[1]) });
+    else if (ordered) blocks.push({ kind: 'ol', marker: `${ordered[1]}.`, runs: inline(ordered[2]) });
+    else blocks.push({ kind: 'p', runs: inline(line) });
   }
   return blocks;
 }
 
-const wordClass = (s: Style, heading: boolean) =>
-  [
-    heading || s.bold ? 'font-semibold' : '',
-    s.italic ? 'italic' : '',
-    s.code ? 'rounded bg-default px-1 font-mono text-subhead' : '',
-  ].join(' ');
+const inlineClass: Record<Style, string> = {
+  plain: '',
+  bold: 'font-semibold',
+  italic: 'italic',
+  code: 'font-mono text-subhead',
+};
 
 interface MarkdownProps {
   text: string;
-  /** While streaming, a trailing half-word is held back so only whole words appear. */
   streaming?: boolean;
   className?: string;
 }
 
-/**
- * Chat-sized markdown. Words are laid out individually so each new one can fade in as it streams;
- * words already on screen keep their keys and never re-animate.
- */
+/** Only the incoming reply needs word-level views; history renders ordinary native text. */
 export function Markdown({ text, streaming, className = 'text-body text-foreground' }: MarkdownProps) {
-  const shown = streaming && !/\s$/.test(text) ? text.replace(/\S+$/, '') : text;
-  const blocks = parse(shown);
+  const reduced = useReducedMotion();
+  const animate = streaming && !reduced;
+  const shown = animate && !/\s$/.test(text) ? text.replace(/\S+$/, '') : text;
+
   return (
-    <LayoutAnimationConfig skipEntering={!streaming}>
-      <View className="gap-2" accessible accessibilityLabel={text}>
-        {blocks.map((b, i) => (
-          <View key={i} className="flex-row gap-2">
-            {b.marker ? (
-              <Text className={`${className} min-w-3 text-muted`} style={{ fontVariant: ['tabular-nums'] }}>
-                {b.marker}
+    <View className="gap-2">
+      {parse(shown).map(({ marker, kind, runs }, index) => {
+        const blockClass = `${className} ${kind === 'h' ? 'font-semibold' : ''}`;
+        return (
+          <View key={index} className="flex-row gap-2">
+            {marker ? <Text className={`${className} min-w-3 text-muted tabular-nums`}>{marker}</Text> : null}
+            {animate ? (
+              <StreamingWords runs={runs} className={blockClass} />
+            ) : (
+              <Text className={`min-w-0 flex-1 ${blockClass}`}>
+                {runs.map(({ text: run, style }, runIndex) =>
+                  style === 'plain' ? run : <Text key={runIndex} className={inlineClass[style]}>{run}</Text>,
+                )}
               </Text>
-            ) : null}
-            <View className="min-w-0 flex-1 flex-row flex-wrap" style={{ columnGap: 4.5 }}>
-              {b.words.map((w, j) => (
-                <Animated.Text key={j} entering={wordIn} className={`${className} ${wordClass(w.style, b.kind === 'h')}`}>
-                  {w.text}
-                </Animated.Text>
-              ))}
-            </View>
+            )}
           </View>
-        ))}
-      </View>
-    </LayoutAnimationConfig>
+        );
+      })}
+    </View>
+  );
+}
+
+const wordEase = cubicBezier(0.23, 1, 0.32, 1);
+// The native filter cannot blur text on iOS; a fading soft text shadow gives the same hint there.
+const wordAnimation = process.env.EXPO_OS === 'ios'
+  ? { from: { opacity: 0, textShadowRadius: 2 }, to: { opacity: 1, textShadowRadius: 0 } }
+  : { from: { opacity: 0, filter: [{ blur: 1 }] }, to: { opacity: 1, filter: [{ blur: 0 }] } };
+
+function StreamingWords({ runs, className }: { runs: Run[]; className: string }) {
+  const foreground = useThemeColor('foreground');
+  const words = runs.flatMap(({ text, style }) => (text.match(/\S+/g) ?? []).map((word) => ({ word, style })));
+
+  return (
+    <View className="min-w-0 flex-1 flex-row flex-wrap gap-x-1">
+      {words.map(({ word, style }, index) => (
+        <Animated.Text
+          key={index}
+          className={`${className} ${inlineClass[style]}`}
+          style={{
+            textShadowColor: foreground,
+            animationName: wordAnimation,
+            animationDuration: 220,
+            animationTimingFunction: wordEase,
+          }}
+        >
+          {word}
+        </Animated.Text>
+      ))}
+    </View>
   );
 }

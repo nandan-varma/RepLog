@@ -5,8 +5,6 @@ import Animated, { Easing, type SharedValue, useAnimatedStyle, useReducedMotion,
 import Svg, { Path } from 'react-native-svg';
 import type { Exercise } from 'replog-shared';
 
-import artData from '@/data/exercise-art.json';
-
 import { Glyph } from './glyph';
 
 interface ArtShape {
@@ -18,7 +16,11 @@ interface ArtShape {
   /** Extra same-colour stroke (viewBox units) that evens out line weight between the frames of one exercise. */
   s?: number;
 }
-const ART: Record<string, ArtShape> = artData;
+// Metro bundles this module, but only evaluates it when a rendered exercise needs art.
+let art: Record<string, ArtShape> | undefined;
+function getArt(): Record<string, ArtShape> {
+  return (art ??= require('../data/exercise-art.json'));
+}
 
 /**
  * Demo tempo in ms: hold the start pose, move to the end (the lift), pause there, then return (the lower) and loop.
@@ -27,11 +29,11 @@ const ART: Record<string, ArtShape> = artData;
 export const TEMPO = { hold: 600, up: 2000, pause: 400, down: 1000 } as const;
 
 /** Frame keys that resolve to bundled art, start to end. Unknown keys are dropped, so stale data degrades to the glyph. */
-const framesOf = (exercise: Exercise) => (exercise.art?.frames ?? []).filter((key) => key in ART);
+const framesOf = (exercise: Exercise) => exercise.art?.frames.filter((key) => key in getArt()) ?? [];
 
 /** One line-art frame, drawn in a single colour. Sized by its box, so rows never shift. */
 const ArtFrame = memo(function ArtFrame({ frame, color, width, height, boost = 0 }: { frame: string; color: string; width: number | string; height: number | string; boost?: number }) {
-  const shape = ART[frame];
+  const shape = getArt()[frame];
   const stroke = (shape.s ?? 0) + boost;
   return (
     <Svg width={width} height={height} viewBox={`0 0 ${shape.w} ${shape.h}`} pointerEvents="none">

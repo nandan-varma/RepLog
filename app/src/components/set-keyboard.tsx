@@ -60,9 +60,9 @@ export function SetKeyboardToolbar() {
         {setId != null ? (
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Log set"
             onPress={logSet}
-            hitSlop={8}
-            className="h-9 flex-row items-center gap-1.5 rounded-full bg-success px-4 active:opacity-80"
+            className="h-11 flex-row items-center gap-1.5 rounded-full bg-success px-4 active:opacity-80"
           >
             <Glyph name="check" size={13} weight="bold" color="white" />
             <Text className="text-subhead font-semibold text-white">Log set</Text>

@@ -18,14 +18,27 @@ const MAX_MESSAGES = 80;
 export const newChatId = () => Date.now().toString(36);
 
 /** Newest first. */
+/** A damaged chat row is skipped (and logged) rather than taking the whole Coach tab down. */
+function parseChat(row: { key: string; value: string }): Chat | null {
+  try {
+    return JSON.parse(row.value) as Chat;
+  } catch (e) {
+    console.warn(`Skipping unreadable chat ${row.key}`, e);
+    return null;
+  }
+}
+
 export async function listChats(): Promise<Chat[]> {
   const rows = await db.select().from(kv).where(like(kv.key, 'chat:%'));
-  return rows.map((r) => JSON.parse(r.value) as Chat).sort((a, b) => b.updatedAt - a.updatedAt);
+  return rows
+    .map(parseChat)
+    .filter((c): c is Chat => c !== null)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export async function getChat(id: string): Promise<Chat | null> {
   const [row] = await db.select().from(kv).where(eq(kv.key, key(id)));
-  return row ? (JSON.parse(row.value) as Chat) : null;
+  return row ? parseChat(row) : null;
 }
 
 const titleOf = (messages: UIMessage[]) => {

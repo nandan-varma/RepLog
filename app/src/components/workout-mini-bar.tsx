@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import type { Workout } from '@/db/queries';
 import { useNow } from '@/hooks/use-now';
 import { formatClock } from '@/lib/format';
+import { haptic } from '@/lib/haptics';
 
 import { Glyph } from './glyph';
 import { Ticker } from './ticker';
@@ -22,7 +23,10 @@ export function WorkoutMiniBar({ workout }: { workout: Workout }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Open workout"
-      onPress={() => router.push('/workout/active')}
+      onPress={() => {
+        haptic.tap();
+        router.push('/workout/active');
+      }}
       className="flex-1 flex-row items-center gap-3 px-4"
     >
       <Glyph name={resting ? 'timer' : 'dumbbell'} size={18} tone="accent" />
@@ -37,14 +41,14 @@ export function WorkoutMiniBar({ workout }: { workout: Workout }) {
       ) : (
         <>
           <View className="min-w-0 flex-1">
-            <Text className="font-semibold text-foreground" numberOfLines={1}>
+            <Text className="text-body font-semibold text-foreground" numberOfLines={1}>
               {workout.name}
             </Text>
             <Text className="text-footnote text-muted" numberOfLines={1}>
-              {done}/{total} sets{resting ? ' · resting' : ''}
+              <Text className="tabular-nums text-accent">{done}/{total}</Text> sets{resting ? ' · resting' : ''}
             </Text>
           </View>
-          <Ticker value={time} className="text-body font-bold text-foreground" />
+          <Ticker value={time} className="text-body font-bold text-accent" />
         </>
       )}
     </Pressable>

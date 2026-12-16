@@ -1,25 +1,23 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '@/components/glyph';
 import { Tap } from '@/components/ui';
+import { PLATE_COLORS } from '@/data/plate-colors';
 import { haptic } from '@/lib/haptics';
+import { enter } from '@/lib/motion';
+import { dismiss } from '@/lib/navigation';
 import { useSettings } from '@/lib/settings';
 import { formatNumber, fromDisplay, platesPerSide, toDisplay } from '@/lib/units';
 
-/** Competition colours by plate size (kg or lb), for an instantly readable bar. */
-const color = (plate: number, unit: 'kg' | 'lb') => {
-  const kg = unit === 'kg' ? plate : plate * 0.4536;
-  if (kg >= 24) return '#E5484D';
-  if (kg >= 19) return '#3E63DD';
-  if (kg >= 14) return '#FFC53D';
-  if (kg >= 9) return '#30A46C';
-  if (kg >= 4.5) return '#EDEDED';
-  if (kg >= 2) return '#1F1F1F';
-  return '#B4B4B4';
-};
+/** Errors here show a recovery screen in place, not a blank app. */
+export { RouteErrorBoundary as ErrorBoundary } from '@/components/error-screen';
+
+const color = (plate: number, unit: 'kg' | 'lb') =>
+  PLATE_COLORS.find(({ minKg }) => fromDisplay(plate, unit) >= minKg)?.color;
 
 export default function Plates() {
   const { kg } = useLocalSearchParams<{ kg?: string }>();
@@ -40,13 +38,13 @@ export default function Plates() {
   };
 
   return (
-    <View className="gap-6 px-5 pt-6" style={{ paddingBottom: insets.bottom + 16 }}>
+    <Animated.View entering={enter} className="gap-4 px-5 pt-6" style={{ paddingBottom: insets.bottom + 16 }}>
       <View className="flex-row items-center justify-between">
         <Tap label="Less" onPress={() => change(-step * 2)} className="h-12 w-12 items-center justify-center rounded-full bg-surface">
           <Text className="text-title2 font-semibold text-foreground">−</Text>
         </Tap>
         <View className="items-center">
-          <Text className="text-hero font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
+          <Text className="text-title1 font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }}>
             {formatNumber(total)}
           </Text>
           <Text className="text-subhead font-medium text-muted">{unit} total</Text>
@@ -82,6 +80,9 @@ export default function Plates() {
           {remainder > 0.01 ? ` · ${formatNumber(remainder * 2)} ${unit} short with your plates` : ''}
         </Text>
       </View>
-    </View>
+      <Tap label="Close plate calculator" onPress={dismiss} className="min-h-11 items-center justify-center rounded-full bg-surface">
+        <Text className="text-body font-semibold text-foreground">Close</Text>
+      </Tap>
+    </Animated.View>
   );
 }

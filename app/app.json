@@ -2,13 +2,14 @@
   "expo": {
     "name": "RepLog",
     "slug": "replog",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "replog",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.nandanvarma.replog",
+      "buildNumber": "8",
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -54,7 +55,7 @@
       ],
       "expo-sqlite",
       "expo-sharing",
-      "expo-notifications",
+      ["expo-notifications", { "enableRemoteNotifications": false }],
       "@react-native-community/datetimepicker",
       [
         "@kingstinct/react-native-healthkit",

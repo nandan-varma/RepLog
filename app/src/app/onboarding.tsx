@@ -1,4 +1,4 @@
-import { Button } from 'heroui-native';
+import { Button, useToast } from 'heroui-native';
 import { type ReactNode, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
@@ -21,15 +21,27 @@ export default function Onboarding() {
   const [step, setStep] = useState(0);
   const [program, setProgram] = useState<string | null>('stronglifts');
   const [busy, setBusy] = useState(false);
+  const { toast } = useToast();
 
-  const finish = async (health: boolean) => {
+  const finish = async (wantsHealth: boolean) => {
     setBusy(true);
-    if (program) await installProgram(program);
-    if (health) await connectHealth();
-    haptic.success();
-    // The plan's days per week set the weekly ring's goal on Today.
-    const days = PROGRAMS.find((p) => p.id === program)?.daysPerWeek;
-    await updateSettings({ unit: usesPounds ? 'lb' : 'kg', health, onboarded: true, ...(days ? { weeklyGoal: days } : {}) });
+    try {
+      if (program) await installProgram(program);
+      // Health is optional: a failed prompt still finishes onboarding, with Health off and a note why.
+      const health =
+        wantsHealth &&
+        (await connectHealth().catch((e: Error) => {
+          toast.show({ variant: 'warning', label: 'Apple Health is off', description: `${e.message} You can turn it on in Settings.` });
+          return false;
+        }));
+      haptic.success();
+      // The plan's days per week set the weekly ring's goal on Today.
+      const days = PROGRAMS.find((p) => p.id === program)?.daysPerWeek;
+      await updateSettings({ unit: usesPounds ? 'lb' : 'kg', health, onboarded: true, ...(days ? { weeklyGoal: days } : {}) });
+    } catch (e) {
+      toast.show({ variant: 'danger', label: "Couldn't finish setup", description: (e as Error).message });
+      setBusy(false);
+    }
   };
 
   const steps: { glyph: GlyphName; title: string; body: string; content?: ReactNode; actions: ReactNode }[] = [
@@ -101,7 +113,7 @@ export default function Onboarding() {
       </Animated.View>
       <View className="gap-4 px-6 pt-2">
         <View className="flex-row justify-center gap-1.5">
-          {steps.slice(0, healthSupported ? 3 : 2).map((_, i) => (
+          {steps.map((_, i) => (
             <View key={i} className={`h-1.5 rounded-full ${i === step ? 'w-6 bg-accent' : 'w-1.5 bg-default'}`} />
           ))}
         </View>

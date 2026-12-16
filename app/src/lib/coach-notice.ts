@@ -4,9 +4,9 @@ import { openBrowserAsync } from 'expo-web-browser';
 
 import { db } from '@/db';
 import { kv } from '@/db/schema';
+import { PRIVACY_URL } from './env';
 
 const KEY = 'coach-notice';
-const PRIVACY_URL = `${process.env.EXPO_PUBLIC_API_URL}/privacy`;
 
 /**
  * One-time disclosure before the first coach request: what is sent, and where.

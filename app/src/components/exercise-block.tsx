@@ -37,14 +37,19 @@ interface Props {
 export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr, index = 0 }: Props) {
   const info = useCatalog().get(exercise.exerciseId);
   const timed = isTimed(info);
-  const last = useLive(() => (live ? getLastSession(exercise.exerciseId) : Promise.resolve([])), [exercise.exerciseId, live]);
+  const { exerciseId } = exercise;
+  // Snapshot finished history for the current exercise. Live set edits can't change it.
+  const history = useLive(async () => ({
+    exerciseId,
+    sets: live ? await getLastSession(exerciseId) : [],
+  }), [exerciseId, live], []);
   // A set keeps the measure it was logged in, so an exercise reclassified since can show both.
   const measures = new Set(exercise.sets.map((s) => setIsTimed(s, timed)));
   const measureLabel = measures.size > 1 ? 'Reps / Time' : measures.has(true) ? 'Time' : measures.has(false) ? 'Reps' : timed ? 'Time' : 'Reps';
   const [editingNote, setEditingNote] = useState(false);
   const [note, setNote] = useState(exercise.notes);
 
-  const working = (last ?? []).filter((s) => s.kind !== 'warmup');
+  const working = live && history?.exerciseId === exerciseId ? history.sets.filter((s) => s.kind !== 'warmup') : [];
   const firstWork = exercise.sets.find((s) => s.kind !== 'warmup');
   const gain = firstWork?.weight && working[0]?.weight ? firstWork.weight - working[0].weight : 0;
   let n = 0;
@@ -73,34 +78,41 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr, 
   return (
     <Animated.View entering={enterAt(index)} layout={layout} className="flex-row">
       {inSuperset ? (
-        <View className={`mr-2 w-1 rounded-full bg-accent ${inSuperset === 'first' ? 'mt-4' : ''} ${inSuperset === 'last' ? 'mb-4' : ''}`} />
+        <View className={`mr-2 w-1 rounded-full border border-accent bg-accent/12 ${inSuperset === 'first' ? 'mt-4' : ''} ${inSuperset === 'last' ? 'mb-4' : ''}`} />
       ) : null}
       <View className="min-w-0 flex-1 gap-2 rounded-3xl bg-surface p-3">
         <View className="flex-row items-center gap-3">
-          <Pressable onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exerciseId, overModal: '1' } })}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`View ${info.name}`}
+            onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exerciseId, overModal: '1' } })}
+            className="min-h-11 min-w-0 flex-1 flex-row items-center gap-3"
+          >
             <ExerciseThumb exercise={info} size={44} />
-          </Pressable>
-          <Pressable className="min-w-0 flex-1" onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exerciseId, overModal: '1' } })}>
-            <Text className="text-body font-semibold text-foreground" numberOfLines={2}>
-              {info.name}
-            </Text>
-            <View className="flex-row items-center gap-1.5">
-              {inSuperset === 'first' ? <Text className="text-footnote font-semibold text-accent">SUPERSET ·</Text> : null}
-              <Text className="shrink text-footnote text-muted" numberOfLines={1}>
-                {info.primaryMuscles[0] ? muscleLabel(info.primaryMuscles[0]) : 'Custom'}
-                {exercise.restSeconds != null ? ` · Rest ${formatRest(exercise.restSeconds)}` : ''}
+            <View className="min-w-0 flex-1">
+              <Text className="text-body font-semibold text-foreground" numberOfLines={2}>
+                {info.name}
               </Text>
-              {live && gain > 0 ? (
-                <View className="flex-row items-center gap-0.5 rounded-full bg-success/15 px-1.5 py-0.5">
-                  <Glyph name="up" size={9} tone="success" weight="bold" />
-                  <Text className="text-caption2 font-bold text-success">{formatWeight(gain, unit)}</Text>
-                </View>
-              ) : null}
+              <View className="flex-row items-center gap-1.5">
+                {inSuperset === 'first' ? <Text className="text-footnote font-semibold text-accent">SUPERSET ·</Text> : null}
+                <Text className="shrink text-footnote text-muted" numberOfLines={1}>
+                  {info.primaryMuscles[0] ? muscleLabel(info.primaryMuscles[0]) : 'Custom'}
+                  {exercise.restSeconds != null ? ` · Rest ${formatRest(exercise.restSeconds)}` : ''}
+                </Text>
+                {live && gain > 0 ? (
+                  <View className="flex-row items-center gap-0.5 rounded-full bg-success/15 px-1.5 py-0.5">
+                    <Glyph name="up" size={9} tone="success" weight="bold" />
+                    <Text className="text-caption2 font-bold text-success">{formatWeight(gain, unit)}</Text>
+                  </View>
+                ) : null}
+              </View>
             </View>
           </Pressable>
           <Menu>
-            <Menu.Trigger accessibilityLabel="Exercise options" className="h-9 w-9 items-center justify-center rounded-full bg-default">
-              <Glyph name="more" size={16} />
+            <Menu.Trigger accessibilityLabel={`Options for ${info.name}`} className="h-11 w-11 items-center justify-center">
+              <View className="h-9 w-9 items-center justify-center rounded-full bg-default">
+                <Glyph name="more" size={16} />
+              </View>
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Overlay />
@@ -142,10 +154,16 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr, 
                       {[null, ...REST_CHOICES].map((s) => (
                         <Pressable
                           key={String(s)}
-                          onPress={() => updateExercise(exercise.id, { restSeconds: s })}
-                          className={`rounded-full px-2.5 py-1.5 ${exercise.restSeconds === s ? 'bg-accent' : 'bg-default'}`}
+                          accessibilityRole="button"
+                          accessibilityLabel={s == null ? 'Default rest' : `Rest: ${formatRest(s)}`}
+                          accessibilityState={{ selected: exercise.restSeconds === s }}
+                          onPress={() => {
+                            haptic.tap();
+                            updateExercise(exercise.id, { restSeconds: s });
+                          }}
+                          className={`min-h-11 min-w-11 items-center justify-center rounded-full border px-2.5 ${exercise.restSeconds === s ? 'border-accent bg-accent/12' : 'border-transparent bg-default'}`}
                         >
-                          <Text className={`text-footnote font-semibold ${exercise.restSeconds === s ? 'text-accent-foreground' : 'text-foreground'}`}>
+                          <Text className={`text-footnote font-semibold ${s == null && exercise.restSeconds !== s ? 'text-foreground' : 'text-accent'}`}>
                             {s == null ? 'Default' : formatRest(s)}
                           </Text>
                         </Pressable>
@@ -171,6 +189,7 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr, 
               setEditingNote(false);
             }}
             autoFocus={editingNote && !exercise.notes}
+            accessibilityLabel={`Notes for ${info.name}`}
             placeholder="Note: seat height, grip, cues…"
             multiline
             className="rounded-xl bg-default px-3 py-2 text-subhead text-foreground"
@@ -204,14 +223,16 @@ export function ExerciseBlock({ exercise, live, unit, inSuperset, isLast, onPr, 
         </View>
 
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Add set for ${info.name}`}
           onPress={() => {
             haptic.tap();
             addSet(exercise.id);
           }}
-          className="h-10 flex-row items-center justify-center gap-1.5 rounded-xl active:bg-default"
+          className="h-11 flex-row items-center justify-center gap-1.5 rounded-xl active:bg-default"
         >
           <Glyph name="add" size={14} tone="accent" weight="bold" />
-          <Text className="font-semibold text-accent">Add set</Text>
+          <Text className="text-subhead font-semibold text-accent">Add set</Text>
         </Pressable>
       </View>
     </Animated.View>

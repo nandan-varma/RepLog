@@ -1,6 +1,8 @@
 import { useThemeColor } from 'heroui-native';
 import { Text, useWindowDimensions, View } from 'react-native';
 import { BarChart, LineChart } from 'react-native-gifted-charts';
+import { useReducedMotion } from 'react-native-reanimated';
+import { useResolveClassNames } from 'uniwind';
 
 /** Content width for full-bleed cards: screen minus the screen and card padding. */
 const useChartWidth = (inset: number) => useWindowDimensions().width - inset;
@@ -14,6 +16,7 @@ interface TrendProps {
 /** A smooth area trend with min and max labelled; no axes or grid. */
 export function TrendChart({ values, height = 140, format = String }: TrendProps) {
   const [accent, muted] = useThemeColor(['accent', 'muted']);
+  const reduceMotion = useReducedMotion();
   const width = useChartWidth(72);
   const max = Math.max(...values);
   const min = Math.min(...values);
@@ -22,7 +25,7 @@ export function TrendChart({ values, height = 140, format = String }: TrendProps
   return (
     <View className="gap-1">
       <View className="flex-row justify-between">
-        <Text className="text-footnote text-muted">Low {format(min)}</Text>
+        <Text className="text-footnote text-muted">Low <Text className="text-accent">{format(min)}</Text></Text>
         <Text className="text-footnote font-semibold text-accent">Best {format(max)}</Text>
       </View>
       <LineChart
@@ -35,7 +38,7 @@ export function TrendChart({ values, height = 140, format = String }: TrendProps
         adjustToWidth
         curved
         areaChart
-        isAnimated
+        isAnimated={!reduceMotion}
         animationDuration={500}
         color={accent}
         thickness={3}
@@ -66,6 +69,8 @@ interface BarsProps {
 /** Rounded vertical bars, the latest highlighted. */
 export function Bars({ data, height = 120 }: BarsProps) {
   const [accent, base, muted] = useThemeColor(['accent', 'default', 'muted']);
+  const reduceMotion = useReducedMotion();
+  const axisLabelStyle = useResolveClassNames('text-caption2');
   const width = useChartWidth(72);
   const barWidth = Math.max(8, width / data.length - 8);
   return (
@@ -82,14 +87,14 @@ export function Bars({ data, height = 120 }: BarsProps) {
       initialSpacing={0}
       endSpacing={0}
       barBorderRadius={6}
-      isAnimated
+      isAnimated={!reduceMotion}
       animationDuration={400}
       hideRules
       hideYAxisText
       yAxisThickness={0}
       xAxisThickness={0}
       yAxisLabelWidth={0}
-      xAxisLabelTextStyle={{ color: muted, fontSize: 10 }}
+      xAxisLabelTextStyle={{ ...axisLabelStyle, color: muted }}
       disableScroll
     />
   );

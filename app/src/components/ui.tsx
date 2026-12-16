@@ -76,8 +76,10 @@ export function Tap({
       onPress={onPress}
       onLongPress={onLongPress}
       isDisabled={disabled}
-      accessibilityRole="button"
+      // Only announce a button when it does something; display-only cards stay plain.
+      accessibilityRole={onPress || onLongPress ? 'button' : undefined}
       accessibilityLabel={label}
+      accessibilityState={disabled ? { disabled: true } : undefined}
       className={className}
     >
       {children}
@@ -88,7 +90,7 @@ export function Tap({
 /** The primary action inside a card: accent-bordered glass with an accent label. Not pressable itself, so it can sit inside a larger tap target. */
 export function ActionPill({ glyph, label, disabled, size = 'md' }: { glyph?: GlyphName; label: string; disabled?: boolean; size?: 'md' | 'lg' }) {
   return (
-    <Glass tone="accent" className={`${size === 'lg' ? 'h-13' : 'h-11'} flex-row items-center justify-center gap-2 rounded-full ${disabled ? 'opacity-40' : ''}`}>
+    <Glass tone="accent" className={`${size === 'lg' ? 'h-13' : 'h-11'} flex-row items-center justify-center gap-2 rounded-full px-5 ${disabled ? 'opacity-40' : ''}`}>
       {glyph ? <Glyph name={glyph} size={13} tone="accent" /> : null}
       <Text className="text-body font-semibold text-accent">{label}</Text>
     </Glass>
@@ -104,7 +106,7 @@ export function ActionButton({ onPress, ...pill }: Parameters<typeof ActionPill>
   );
 }
 
-/** A big number with a small caption; tabular digits so values don't jiggle as they tick. */
+/** The one stat component: a big accent number with a small caption; tabular digits so values don't jiggle as they tick. */
 export function Stat({ label, value, unit, glyph, className }: { label: string; value: string; unit?: string; glyph?: GlyphName; className?: string }) {
   return (
     <View className={`min-w-0 gap-0.5 ${className ?? ''}`}>
@@ -115,7 +117,7 @@ export function Stat({ label, value, unit, glyph, className }: { label: string; 
         </Text>
       </View>
       {/* The unit rides small after the value, so labels stay one short word and never crowd the edge. */}
-      <Text className="text-title2 font-bold text-foreground" style={{ fontVariant: ['tabular-nums'] }} numberOfLines={1} adjustsFontSizeToFit>
+      <Text className="text-title2 font-bold text-accent" style={{ fontVariant: ['tabular-nums'] }} numberOfLines={1} adjustsFontSizeToFit>
         {value}
         {unit ? <Text className="text-subhead font-semibold text-muted"> {unit}</Text> : null}
       </Text>

@@ -155,7 +155,7 @@ export function SetRow({ set, number, previous, above, unit, timed: exerciseTime
 
   const done = set.done && live;
   const field = (focused: boolean) =>
-    `min-h-10 rounded-lg border-2 text-center text-[18px] font-semibold text-foreground ${focused ? 'border-accent bg-background' : done ? 'border-transparent bg-transparent' : 'border-transparent bg-default'}`;
+    `min-h-10 rounded-lg border-2 text-center text-body font-semibold tabular-nums text-accent ${focused ? 'border-accent bg-background' : done ? 'border-transparent bg-transparent' : 'border-transparent bg-default'}`;
 
   return (
     <ReanimatedSwipeable
@@ -163,7 +163,7 @@ export function SetRow({ set, number, previous, above, unit, timed: exerciseTime
       rightThreshold={48}
       overshootRight={false}
       renderRightActions={() => (
-        <Pressable accessibilityLabel="Delete set" onPress={remove} className="ml-2 w-16 items-center justify-center rounded-xl bg-danger">
+        <Pressable accessibilityRole="button" accessibilityLabel="Delete set" onPress={remove} className="ml-2 w-16 items-center justify-center rounded-xl bg-danger">
           <Glyph name="trash" color="white" size={18} />
         </Pressable>
       )}
@@ -172,13 +172,13 @@ export function SetRow({ set, number, previous, above, unit, timed: exerciseTime
       <View className="rounded-xl bg-surface">
         <View className={`min-h-12 flex-row items-center gap-2 rounded-xl px-1 ${done ? 'bg-success/15' : ''}`}>
           <Menu>
-            <Menu.Trigger accessibilityLabel={`Set ${kind.short ?? number}, change type`} className="min-h-10 min-w-9 items-center justify-center">
-              <Text className={`text-body font-bold ${kind.color ?? 'text-foreground'}`}>{kind.short ?? number}</Text>
-              {set.rpe ? <Text className="text-caption2 font-semibold text-muted">@{set.rpe}</Text> : null}
+            <Menu.Trigger accessibilityLabel={`Set ${kind.short ?? number}, change type`} className="min-h-11 min-w-9 items-center justify-center" hitSlop={{ left: 4, right: 4 }}>
+              <Text className={`text-body font-bold ${kind.color ?? 'text-accent'}`}>{kind.short ?? number}</Text>
+              {set.rpe ? <Text className="text-caption2 font-semibold text-accent">@{set.rpe}</Text> : null}
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Overlay />
-              <Menu.Content presentation="popover" width={210} placement="bottom" align="start">
+              <Menu.Content presentation="popover" width={240} placement="bottom" align="start">
                 <Menu.Label>Set type</Menu.Label>
                 {KINDS.map((k) => (
                   <Menu.Item key={k.kind} isSelected={set.kind === k.kind} onPress={() => updateSet(set.id, { kind: k.kind })}>
@@ -191,10 +191,18 @@ export function SetRow({ set, number, previous, above, unit, timed: exerciseTime
                   {RPES.map((r) => (
                     <Pressable
                       key={r}
-                      onPress={() => updateSet(set.id, { rpe: set.rpe === r ? null : r })}
-                      className={`h-9 w-9 items-center justify-center rounded-full ${set.rpe === r ? 'bg-accent' : 'bg-default'}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`RPE ${r}`}
+                      accessibilityState={{ selected: set.rpe === r }}
+                      onPress={() => {
+                        haptic.tap();
+                        updateSet(set.id, { rpe: set.rpe === r ? null : r });
+                      }}
+                      className="h-11 w-11 items-center justify-center"
                     >
-                      <Text className={`font-semibold ${set.rpe === r ? 'text-accent-foreground' : 'text-foreground'}`}>{r}</Text>
+                      <View className={`h-9 w-9 items-center justify-center rounded-full border ${set.rpe === r ? 'border-accent bg-accent/12' : 'border-transparent bg-default'}`}>
+                        <Text className="text-subhead font-semibold text-accent">{r}</Text>
+                      </View>
                     </Pressable>
                   ))}
                 </View>
@@ -206,8 +214,15 @@ export function SetRow({ set, number, previous, above, unit, timed: exerciseTime
           </Menu>
 
           {live ? (
-            <Pressable onPress={copyPrevious} disabled={!previous} className="min-w-0 flex-[1.3]" accessibilityLabel="Use previous">
-              <Text className="text-center text-subhead text-muted" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Use previous"
+              accessibilityState={{ disabled: !previous }}
+              onPress={copyPrevious}
+              disabled={!previous}
+              className="min-h-11 min-w-0 flex-[1.3] justify-center"
+            >
+              <Text className="text-center text-subhead tabular-nums text-muted" numberOfLines={1}>
                 {previous ? formatSet(previous.weight, previous.reps, unit, setIsTimed(previous, exerciseTimed) ? previous.seconds : null) : '—'}
               </Text>
             </Pressable>
@@ -233,7 +248,6 @@ export function SetRow({ set, number, previous, above, unit, timed: exerciseTime
             accessibilityLabel={`Weight in ${unit}`}
             className={`min-w-0 flex-1 ${field(weightDraft != null)}`}
             placeholderTextColorClassName="accent-muted"
-            style={{ fontVariant: ['tabular-nums'] }}
           />
           <Animated.View className="min-w-0 flex-1" style={repsStyle}>
             <TextInput
@@ -255,7 +269,6 @@ export function SetRow({ set, number, previous, above, unit, timed: exerciseTime
               accessibilityLabel={timed ? 'Seconds' : 'Reps'}
               className={field(repsDraft != null)}
               placeholderTextColorClassName="accent-muted"
-              style={{ fontVariant: ['tabular-nums'] }}
             />
           </Animated.View>
 

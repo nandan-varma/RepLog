@@ -3,49 +3,56 @@ import { font, foregroundStyle, monospacedDigit, padding, tint } from '@expo/ui/
 import { createLiveActivity, type LiveActivityEnvironment } from 'expo-widgets';
 
 export interface RestTimerProps {
-  /** Epoch ms when the rest started and ends. */
+  /** 'workout' counts up from the workout start; 'rest' counts down to the end of the rest timer. */
+  mode: 'workout' | 'rest';
+  /** Epoch ms: when the workout (or the rest) started. */
   start: number;
+  /** Epoch ms: the end of the rest, or the far end of the workout clock's interval. */
   end: number;
+  /** Rest: what is up next. Workout: the next set, or the workout name. */
   next: string;
   accent: string;
 }
 
-/** Lock Screen and Dynamic Island rest timer. Runs in the widget extension: no imports from the app. */
+/** Lock Screen and Dynamic Island Live Activity: the active workout, switching to a rest countdown between sets. Runs in the widget extension: no imports from the app. */
 const RestTimer = (props: RestTimerProps, environment: LiveActivityEnvironment) => {
   'widget';
+  const rest = props.mode === 'rest';
   const interval = { lower: new Date(props.start), upper: new Date(props.end) };
   const color = environment.isLuminanceReduced ? '#FFFFFF' : props.accent;
+  const title = rest ? 'Rest' : 'Workout';
+  const icon = rest ? 'timer' : 'dumbbell.fill';
   const clock = (size: number) => (
-    <Text timerInterval={interval} countsDown modifiers={[font({ weight: 'bold', size }), monospacedDigit(), foregroundStyle(color)]} />
+    <Text timerInterval={interval} countsDown={rest} modifiers={[font({ weight: 'bold', size }), monospacedDigit(), foregroundStyle(color)]} />
   );
 
   return {
     banner: (
-      <VStack spacing={10} modifiers={[padding({ all: 16 })]}>
+      <VStack spacing={rest ? 10 : 8} modifiers={[padding({ all: 16 })]}>
         <HStack>
-          <Image systemName="timer" color={color} />
-          <Text modifiers={[font({ weight: 'semibold', size: 15 })]}>Rest</Text>
+          <Image systemName={icon} color={color} />
+          <Text modifiers={[font({ weight: 'semibold', size: 15 })]}>{title}</Text>
           <Spacer />
           {clock(28)}
         </HStack>
-        <ProgressView timerInterval={interval} countsDown modifiers={[tint(color)]} />
-        <Text modifiers={[font({ size: 14 }), foregroundStyle('secondary')]}>Next: {props.next}</Text>
+        {rest ? <ProgressView timerInterval={interval} countsDown modifiers={[tint(color)]} /> : null}
+        <Text modifiers={[font({ size: 14 }), foregroundStyle('secondary')]}>{rest ? `Next: ${props.next}` : props.next}</Text>
       </VStack>
     ),
-    compactLeading: <Image systemName="timer" color={color} />,
+    compactLeading: <Image systemName={icon} color={color} />,
     compactTrailing: clock(15),
-    minimal: <Image systemName="timer" color={color} />,
+    minimal: <Image systemName={icon} color={color} />,
     expandedLeading: (
       <HStack modifiers={[padding({ leading: 8 })]}>
-        <Image systemName="timer" color={color} />
-        <Text modifiers={[font({ weight: 'semibold' })]}>Rest</Text>
+        <Image systemName={icon} color={color} />
+        <Text modifiers={[font({ weight: 'semibold' })]}>{title}</Text>
       </HStack>
     ),
     expandedTrailing: clock(24),
     expandedBottom: (
       <VStack spacing={6} modifiers={[padding({ horizontal: 12, bottom: 8 })]}>
-        <ProgressView timerInterval={interval} countsDown modifiers={[tint(color)]} />
-        <Text modifiers={[font({ size: 13 }), foregroundStyle('secondary')]}>Next: {props.next}</Text>
+        {rest ? <ProgressView timerInterval={interval} countsDown modifiers={[tint(color)]} /> : null}
+        <Text modifiers={[font({ size: 13 }), foregroundStyle('secondary')]}>{rest ? `Next: ${props.next}` : props.next}</Text>
       </VStack>
     ),
   };

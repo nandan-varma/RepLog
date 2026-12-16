@@ -17,7 +17,7 @@ interface DateFieldProps {
  */
 export function DateField({ value, mode, onChange, maximumDate }: DateFieldProps) {
   if (process.env.EXPO_OS === 'ios') {
-    return <DateTimePicker value={value} mode={mode} display="compact" maximumDate={maximumDate} onValueChange={(_, d) => onChange(d)} />;
+    return <DateTimePicker value={value} mode={mode} display="compact" style={{ minHeight: 44 }} maximumDate={maximumDate} onValueChange={(_, d) => onChange(d)} />;
   }
 
   const open = (part: 'date' | 'time') =>
@@ -35,7 +35,7 @@ export function DateField({ value, mode, onChange, maximumDate }: DateFieldProps
     });
 
   return (
-    <View className="flex-row gap-2">
+    <View className="flex-row flex-wrap gap-2">
       {mode !== 'time' ? <Chip label={dateText.format(value)} onPress={() => open('date')} /> : null}
       {mode !== 'date' ? <Chip label={timeText.format(value)} onPress={() => open('time')} /> : null}
     </View>
@@ -44,7 +44,7 @@ export function DateField({ value, mode, onChange, maximumDate }: DateFieldProps
 
 function Chip({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} className="h-9 justify-center rounded-lg bg-default px-3 active:opacity-70">
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} className="min-h-11 min-w-11 justify-center rounded-lg bg-default px-3 active:opacity-70">
       <Text className="text-subhead font-medium text-foreground">{label}</Text>
     </Pressable>
   );
