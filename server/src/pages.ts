@@ -31,6 +31,32 @@ const pageTitle = 'RepLog — Free Strength Training Log &amp; AI Coach';
 const tagline = 'A free strength training log with an AI coach.';
 const description = `${tagline} Log sets in a tap, follow proven programs, and see yourself get stronger. No account required.`;
 const socialImage = `${siteUrl}/media/og.png`;
+const pageMeta = (path: string, title: string, description: string) => `
+  <meta name="description" content="${description}">
+  <link rel="canonical" href="${siteUrl}${path}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="RepLog">
+  <meta property="og:url" content="${siteUrl}${path}">
+  <meta property="og:title" content="${title}">
+  <meta property="og:description" content="${description}">
+  <meta property="og:image" content="${socialImage}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="RepLog. ${tagline}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${title}">
+  <meta name="twitter:description" content="${description}">
+  <meta name="twitter:image" content="${socialImage}">
+  <meta name="twitter:image:alt" content="RepLog. ${tagline}">
+  <script type="application/ld+json">${JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: title,
+    description,
+    url: `${siteUrl}${path}`,
+    isPartOf: { '@type': 'WebSite', name: 'RepLog', url: `${siteUrl}/` },
+    author: { '@type': 'Person', name: 'Nandan Varma', url: 'https://www.nandan.fyi' },
+  })}</script>`;
 const appSchema = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
@@ -157,6 +183,7 @@ export const homePage = () => layout(
       <a href="/privacy">Privacy policy</a>
       <a href="mailto:contact@nandan.fyi">contact@nandan.fyi</a>
       <a href="https://github.com/nandan-varma/replog">Open source under AGPL-3.0 ${arrow}</a>
+      <a href="https://www.nandan.fyi/projects/fitness">by Nandan Varma</a>
     </div>
     <p>Exercise art adapted from <a href="https://github.com/bryllim/workout-guide">Bryl Lim’s Workout Guide</a> and <a href="https://github.com/everkinetic/data">Everkinetic</a>, licensed <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
   </footer>`,
@@ -201,7 +228,7 @@ export const betaPage = () =>
     <p>On iPhone? <a href="${appStore}">RepLog is on the App Store</a>.</p>
     </main>
   `,
-    '<meta name="description" content="Join the RepLog Android beta on Google Play.">',
+    pageMeta('/beta', 'Android beta - RepLog', 'Join the RepLog Android beta on Google Play.'),
   );
 
 export const privacyPage = () =>
@@ -221,4 +248,9 @@ export const privacyPage = () =>
     <p>Questions: contact@nandan.fyi</p>
     </main>
   `,
+    pageMeta(
+      '/privacy',
+      'Privacy Policy - RepLog',
+      'How RepLog handles your training data, Apple Health, the AI coach and reported replies. No account required.',
+    ),
   );
