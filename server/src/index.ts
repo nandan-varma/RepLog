@@ -1,3 +1,4 @@
+export { ChatBudget } from './chat-budget.js';
 import { chat } from './chat.js';
 import { html, json } from './http.js';
 import { betaPage, homePage, privacyPage } from './pages.js';
